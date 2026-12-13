@@ -4,13 +4,11 @@
  * Every key plays one of eight cats from the sample bank on track 8. PLAY, REC and
  * knobs K1-K4 under the screen make and shape a loop. The screen always says what
  * to press next. HOME opens the full synth; holding HOME there comes back here.
- * Colors (B_* in screen.c) match a beige FM1 with black keys. Nothing moves except
- * loop feedback. */
+ * It looks like the Boom-y web app: paper, ink, a crayon per cat and outlined boxes
+ * (B_* and boomy_cat_color in screen.c). Text is sentence case; button names stay in
+ * capitals, as printed on the panel. Nothing moves except loop feedback. */
 enum { BOOMY_HELP_PAGES = 3, BOOMY_HOLD_MS = 800, BOOMY_PITCH_RANGE = 12,
        BOOMY_MIN_BPM = 60, BOOMY_MAX_BPM = 180 };
-/* Needy, upset and soft cats, as in the web app: amber, rose and blue. */
-static const uint16_t boomy_family[3] = {0xe506, 0xd30f, 0x4cd7};
-static const uint8_t boomy_cat_family[SAMPLE_DRUM_PADS] = {0, 0, 0, 1, 1, 1, 2, 2};
 static unsigned boomy_ready, boomy_help; /* boomy_on is declared in screen.c. */
 static uint32_t boomy_long, boomy_since[2], boomy_home_since; /* since: REC, PLAY */
 static unsigned boomy_home_used;
@@ -68,7 +66,7 @@ static void boomy_setup(uint32_t now)
         if (!saved || r) r = groove_boomy_load();
         writing = 0;
         groove_edit_record(0, BOOMY_TRACK, 0);
-        boomy_say(r ? "COULDN'T OPEN THE CATS - TRY HOME" : saved ? "WELCOME BACK! YOUR SONG IS HERE" : NULL, now);
+        boomy_say(r ? "Couldn't open the cats. Try HOME." : saved ? "Welcome back! Your song is here." : NULL, now);
     }
     boomy_ready = 1;
 }
@@ -85,7 +83,7 @@ static void boomy_switch(unsigned on, uint32_t now)
     glo_down = glo_used = rec_down = edit_down = edit_long = seq_down = arp_down = arp_long = 0;
     if (!on) {
         selected_note = groove_pad_count(track) ? groove_pad_note(track, 0) : 60;
-        boomy_say("FULL SYNTH - HOLD HOME FOR THE CATS", now);
+        boomy_say("Full synth. Hold HOME for the cats.", now);
     }
     cache->shown_page = ~0U;
 }
@@ -137,24 +135,25 @@ static void boomy_status(void)
     uint32_t old = cache->header_cache;
     cache->header_cache = sig;
     if ((old ^ sig) & 0xffU || old == ~0U) {
-        paint_fill(0, 0, 240, 27, B_PAPER);
-        text(8, 4, "BOOM-Y", 3, B_INK, B_PAPER);
-        uint16_t chip = writing ? B_REC : v->playing ? B_GO : B_CARD;
-        char counting[] = "GET READY 4";
+        paint_fill(0, 0, 240, 28, B_PAPER);
+        boomy_title(8, 2, 3);
+        uint16_t chip = !boomy_ready || (writing && bf.count) ? B_SHELF
+                      : writing ? B_REC : v->playing ? B_GO : B_WHITE;
+        char counting[] = "Get ready 4";
         counting[10] = (char)('0' + bf.count);
-        const char *label = !boomy_ready ? "WAKING UP" : writing && bf.count ? counting
-                            : writing ? "RECORDING" : v->playing ? "PLAYING" : "STOPPED";
-        paint_fill(130, 4, 104, 20, chip);
+        const char *label = !boomy_ready ? "Waking up" : writing && bf.count ? counting
+                            : writing ? "Recording" : v->playing ? "Playing" : "Stopped";
+        boomy_box(132, 2, 102, 22, chip);
         unsigned w = (unsigned)strlen(label) * 6U;
-        text(130 + (104 - w) / 2, 11, label, 1, chip == B_CARD ? B_INK : B_PAPER, chip);
+        text(132 + (102 - w) / 2, 10, label, 1, B_INK, chip);
     }
     /* Where the loop is: a thin bar that fills once per pass. */
     unsigned width = v->playing && bf.loop_steps ? (step + 1U) * 224U / bf.loop_steps : 0;
-    paint_fill(8, 28, 224, 3, B_CARD);
-    if (width) paint_fill(8, 28, width, 3, writing ? B_REC : B_INK);
+    paint_fill(8, 29, 224, 3, PANEL);
+    if (width) paint_fill(8, 29, width, 3, writing ? B_REC : B_INK);
 }
-/* Eight black keys with the cats' numbers, and the cats' names below. A cat
- * lights up in its family color while it sounds. */
+/* Eight crayon keys with the cats' numbers, and the cats' names below. A cat's
+ * key turns ink, and its name lights in its crayon, while it sounds. */
 static void boomy_pads(void)
 {
     if (paint_rendering && (paint_top >= 136 || paint_top + PAINT_ROWS <= 34)) return;
@@ -163,28 +162,26 @@ static void boomy_pads(void)
         uint32_t sig = signature(lit | boomy_help << 1, bf.names[i], (unsigned)strlen(bf.names[i]));
         if (cache->row_cache[i] == sig) continue;
         cache->row_cache[i] = sig;
-        uint16_t color = boomy_family[boomy_cat_family[i]], face = lit ? color : B_KEY;
-        uint16_t ink = lit ? B_INK : B_PAPER, back = lit ? color : B_PAPER;
+        uint16_t color = boomy_cat_color[i], face = lit ? B_INK : color, back = lit ? color : B_PAPER;
         char digit[2] = {(char)('1' + i), 0};
         unsigned x = 6 + i * 29;
-        paint_fill(x, 36, 25, 42, face);
-        text(x + 7, 44, digit, 2, ink, face);
-        paint_fill(x, 72, 25, 6, lit ? B_INK : color);
+        boomy_box(x, 37, 25, 40, face);
+        text(x + 7, 50, digit, 2, lit ? color : B_INK, face);
         if (boomy_help) continue; /* The help card covers the names. */
         x = i < 4 ? 6 : 122;
         unsigned y = 86 + (i % 4) * 13;
-        paint_fill(x, y - 2, 112, 11, back);
-        text(x + 2, y, digit, 1, lit ? B_INK : color, back);
+        paint_fill(x, y - 2, 112, 12, back);
+        boomy_box(x + 1, y - 1, 9, 9, color);
         text(x + 14, y, bf.names[i], 1, B_INK, back);
     }
 }
 static const char *const boomy_help_text[BOOMY_HELP_PAGES][7] = {
-    {"PLAY CATS", "EVERY KEY PLAYS A CAT.", "BOTTOM KEYS: CATS 1 TO 8, TWICE.",
-     "A TOP KEY PLAYS THE CAT JUST", "BELOW AND LEFT OF IT.", "K1 PITCH: CATS SING HIGH OR LOW", "K4 VOLUME: LOUD OR SOFT"},
-    {"MAKE A LOOP", "1 PRESS REC. HEAR 4 CLICKS.", "2 PLAY CATS. THEY REPEAT.",
-     "3 PRESS REC AGAIN TO STOP.", "  REC AGAIN ADDS MORE CATS.", "HOLD REC: UNDO THE LAST TAKE", "HOLD PLAY: ERASE THE LOOP"},
-    {"MORE", "K2 SPEED  K3 LOOP LENGTH", "SAVE: KEEP YOUR SONG FOR",
-     "  NEXT TIME YOU TURN IT ON.", "HOME: THE FULL FM SYNTH.", "HOLD HOME THERE TO COME", "  BACK TO THE CATS."}};
+    {"Play cats", "Every key plays a cat.", "Bottom keys: cats 1 to 8, twice.",
+     "A top key plays the cat just", "below and left of it.", "K1 Pitch: cats sing high or low", "K4 Volume: loud or soft"},
+    {"Make a loop", "1 Press REC. Hear 4 clicks.", "2 Play cats. They repeat.",
+     "3 Press REC again to stop.", "  REC again adds more cats.", "Hold REC: undo the last take", "Hold PLAY: erase the loop"},
+    {"More", "K2 Speed  K3 Loop length", "SAVE: keep your song for",
+     "  next time you turn it on.", "HOME: the full FM synth.", "Hold HOME there to come", "  back to the cats."}};
 static void boomy_middle(void)
 {
     if (paint_rendering && (paint_top >= 193 || paint_top + PAINT_ROWS <= 82)) return;
@@ -194,24 +191,25 @@ static void boomy_middle(void)
         cache->middle_cache = mode;
         cache->hint_cache = ~0U;
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
-        paint_fill(0, 82, 240, 111, boomy_help ? B_CARD : B_PAPER);
+        paint_fill(0, 82, 240, 111, B_PAPER);
         if (boomy_help) {
             const char *const *lines = boomy_help_text[boomy_help - 1];
             char where[] = "1/3";
             where[0] = (char)('0' + boomy_help);
-            text(8, 86, lines[0], 2, B_INK, B_CARD);
-            text(214, 90, where, 1, B_DIM, B_CARD);
-            for (unsigned i = 1; i < 7; ++i) text(8, 94 + i * 14, lines[i], 1, B_INK, B_CARD);
+            boomy_box(2, 82, 236, 111, B_WHITE);
+            text(10, 88, lines[0], 2, B_INK, B_WHITE);
+            text(212, 92, where, 1, B_DIM, B_WHITE);
+            for (unsigned i = 1; i < 7; ++i) text(10, 94 + i * 14, lines[i], 1, B_INK, B_WHITE);
         }
     }
     if (boomy_help) return;
     const char *one, *two, *three;
-    if (!boomy_ready) { one = "ONE MOMENT..."; two = three = ""; }
-    else if (writing && bf.count) { one = "LISTEN TO THE"; two = "4 CLICKS..."; three = "THEN PLAY CATS ON THE BEAT"; }
-    else if (writing) { one = "RECORDING!"; two = "PLAY SOME CATS"; three = "REC: DONE    HOLD REC: UNDO IT"; }
-    else if (v->playing) { one = "PRESS REC TO"; two = "RECORD CATS"; three = "PLAY: STOP    HOLD PLAY: ERASE"; }
-    else if (v->active_steps) { one = "PRESS PLAY TO"; two = "HEAR YOUR SONG"; three = "REC: ADD MORE CATS    GLO: HELP"; }
-    else { one = "PRESS ANY KEY"; two = "TO HEAR A CAT!"; three = "REC: MAKE A LOOP    GLO: HELP"; }
+    if (!boomy_ready) { one = "One moment..."; two = three = ""; }
+    else if (writing && bf.count) { one = "Listen to the"; two = "4 clicks..."; three = "Then play cats on the beat"; }
+    else if (writing) { one = "Recording!"; two = "Play some cats"; three = "REC: done    Hold REC: undo it"; }
+    else if (v->playing) { one = "Press REC to"; two = "record cats"; three = "PLAY: stop    Hold PLAY: erase"; }
+    else if (v->active_steps) { one = "Press PLAY to"; two = "hear your song"; three = "REC: add more cats    GLO: help"; }
+    else { one = "Press any key"; two = "to hear a cat!"; three = "REC: make a loop    GLO: help"; }
     /* The first line alone tells the states apart. */
     uint32_t sig = signature(7, one, (unsigned)strlen(one));
     if (cache->hint_cache == sig) return;
@@ -226,18 +224,18 @@ static void boomy_footer(void)
     char value[12];
     value[0] = '+';
     decimal(value + (bf.pitch > 0), bf.pitch, 1);
-    knob(0, "K1 PITCH", value, boomy_family[0]);
-    if (bf.view.clock_mode) strcpy(value, "EXT");
+    knob(0, "K1 Pitch", value, boomy_cat_color[0]);
+    if (bf.view.clock_mode) strcpy(value, "Ext");
     else decimal(value, bf.view.tempo, 1);
-    knob(1, "K2 SPEED", value, boomy_family[1]);
+    knob(1, "K2 Speed", value, boomy_cat_color[3]);
     decimal(value, (int)bf.bars, 1);
-    knob(2, "K3 BARS", value, boomy_family[2]);
+    knob(2, "K3 Bars", value, boomy_cat_color[6]);
     decimal(value, bf.view.volume, 1);
-    knob(3, "K4 VOLUME", value, B_INK);
+    knob(3, "K4 Volume", value, B_INK);
     if (paint_rendering && paint_top + PAINT_ROWS <= 229) return;
     if (notice && (int32_t)(frame_time - notice_until) >= 0) notice = NULL;
-    const char *line = notice ? notice : boomy_help ? "GLO: NEXT PAGE    HOME: CLOSE HELP"
-                                       : "HOME: FULL SYNTH    SAVE: KEEP SONG";
+    const char *line = notice ? notice : boomy_help ? "GLO: next page    HOME: close help"
+                                       : "HOME: full synth    SAVE: keep song";
     uint32_t sig = signature(notice != NULL, line, (unsigned)strlen(line));
     if (cache->seq_cache == sig) return;
     cache->seq_cache = sig;
@@ -276,8 +274,8 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
     if (pressed & BUTTON(REC)) boomy_since[0] = now;
     if (pressed & BUTTON(PLAY)) boomy_since[1] = now;
     /* Long presses: REC undoes the last take, PLAY erases the loop. */
-    static const char *const held[2][2] = {{"UNDONE - HOLD REC AGAIN TO REDO", "NOTHING TO UNDO YET"},
-                                           {"LOOP ERASED - HOLD REC TO UNDO", "COULDN'T ERASE - TRY AGAIN"}};
+    static const char *const held[2][2] = {{"Undone. Hold REC again to redo.", "Nothing to undo yet."},
+                                           {"Loop erased. Hold REC to undo.", "Couldn't erase. Try again."}};
     for (unsigned i = 0; i < 2; ++i) {
         uint32_t b = i ? BUTTON(PLAY) : BUTTON(REC);
         if (!(c->buttons & b) || (boomy_long & b) || now - boomy_since[i] < BOOMY_HOLD_MS) continue;
@@ -301,8 +299,8 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
         else { boomy_switch(0, now); return 1; }
     }
     if ((pressed & BUTTON(SAVE)) && boomy_ready) {
-        boomy_say(groove_project_save_slot(BOOMY_SLOT) ? "COULDN'T SAVE - PRESS SAVE AGAIN"
-                                                       : "SAVED! IT'LL BE HERE NEXT TIME", now);
+        boomy_say(groove_project_save_slot(BOOMY_SLOT) ? "Couldn't save. Press SAVE again."
+                                                       : "Saved! It'll be here next time.", now);
     }
     if (boomy_ready && groove_source_type(BOOMY_TRACK) == GROOVE_SAMPLE) {
         int turn = c->encoders[2];
@@ -313,7 +311,7 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
         }
         if (c->encoders[3]) {
             if (groove_clock_mode() == GROOVE_CLOCK_MIDI) {
-                boomy_say("SPEED FOLLOWS MIDI CLOCK", now);
+                boomy_say("Speed follows MIDI clock.", now);
             } else {
                 int bpm = v.tempo, next = clamp(bpm + c->encoders[3], BOOMY_MIN_BPM, BOOMY_MAX_BPM);
                 if (next != bpm) groove_tempo_edit(next - bpm);

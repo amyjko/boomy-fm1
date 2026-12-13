@@ -39,7 +39,7 @@ check('starts on a new cat song with the sampler on track 8', () => {
 	assert.equal(c.tempo, 100);
 	assert.equal(c.length, 32);
 	assert.equal(c.steps, 0n);
-	assert.deepEqual(knobs(sim), ['K1 PITCH=0', 'K2 SPEED=100', 'K3 BARS=2', 'K4 VOLUME=100']);
+	assert.deepEqual(knobs(sim), ['K1 Pitch=0', 'K2 Speed=100', 'K3 Bars=2', 'K4 Volume=100']);
 });
 
 check('every key makes a sound', () => {
@@ -59,19 +59,19 @@ check('the pitch, speed, loop and volume knobs work and stay in range', () => {
 	sim.turn(3, 10);
 	sim.turn(4, 1);
 	sim.turn(5, -20);
-	assert.deepEqual(knobs(sim), ['K1 PITCH=+3', 'K2 SPEED=110', 'K3 BARS=4', 'K4 VOLUME=80']);
+	assert.deepEqual(knobs(sim), ['K1 Pitch=+3', 'K2 Speed=110', 'K3 Bars=4', 'K4 Volume=80']);
 	sim.turn(2, 40);
 	sim.turn(3, 100);
-	assert.deepEqual(knobs(sim).slice(0, 2), ['K1 PITCH=+12', 'K2 SPEED=180']);
+	assert.deepEqual(knobs(sim).slice(0, 2), ['K1 Pitch=+12', 'K2 Speed=180']);
 	sim.turn(2, -40);
 	sim.turn(3, -100);
 	sim.turn(3, -100);
-	assert.deepEqual(knobs(sim).slice(0, 2), ['K1 PITCH=-12', 'K2 SPEED=60']);
+	assert.deepEqual(knobs(sim).slice(0, 2), ['K1 Pitch=-12', 'K2 Speed=60']);
 	sim.turn(2, 12);
 	sim.turn(3, 40);
 	sim.turn(4, -1);
 	sim.turn(5, 20);
-	assert.deepEqual(knobs(sim), ['K1 PITCH=0', 'K2 SPEED=100', 'K3 BARS=2', 'K4 VOLUME=100']);
+	assert.deepEqual(knobs(sim), ['K1 Pitch=0', 'K2 Speed=100', 'K3 Bars=2', 'K4 Volume=100']);
 });
 
 check('REC counts in, records cats into the loop, and REC stops recording', () => {
@@ -124,7 +124,7 @@ check('GLO pages through help and HOME closes it', () => {
 	sim.tap('GLO');
 	sim.tap('HOME');
 	sim.advance(100);
-	assert.deepEqual(knobs(sim)[0], 'K1 PITCH=0');
+	assert.deepEqual(knobs(sim)[0], 'K1 Pitch=0');
 });
 
 check('SAVE keeps the song through a restart', () => {
@@ -146,7 +146,7 @@ check('HOME opens the full synth, and holding HOME comes back', () => {
 	sim.play(WHITE_KEYS[0]); // The stock keyboard still plays.
 	sim.hold('HOME', 1200);
 	sim.advance(200);
-	assert.equal(knobs(sim)[0].split('=')[0], 'K1 PITCH');
+	assert.equal(knobs(sim)[0].split('=')[0], 'K1 Pitch');
 	assert.ok(cats(sim).steps > 0n, 'the cat song should still be there');
 });
 

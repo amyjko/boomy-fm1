@@ -5,24 +5,26 @@
 #include "version.h"
 #include "fm1_engine_control.h"
 #include <string.h>
+/* Boom-y: every page uses the Boom-y web app's paper and ink, with crayon
+ * accents deep enough to read as text on paper. (Stock: black and neon.) */
 enum {
-    BACK = 0x0000,
-    PANEL = 0x18e3,
-    TEXT = 0xef5d,
-    ACCENT = 0x07ff,
-    DIM = 0x738e,
-    GREEN = 0x07e0,
-    AMBER = 0xfd20
+    BACK = 0xffbb,   /* #fff6df paper */
+    PANEL = 0xeef7,  /* #ebdcb8 */
+    TEXT = 0x2903,   /* #2b2118 ink */
+    ACCENT = 0x2bf8, /* #2f7fc1 */
+    DIM = 0x8bcc,    /* #8a7a66 */
+    GREEN = 0x3cc9,  /* #3c9a4b */
+    AMBER = 0xdc05   /* #d9822b */
 };
-/* Boom-y's colors match a beige FM1 with black keys (see boomy_screen.inc). */
+/* Boom-y's own page (boomy_screen.inc) uses the web app's colors exactly. */
 enum {
-    B_PAPER = 0xeef8, /* #e8dcc4, the case */
-    B_CARD = 0xde56,  /* #d9cbb0 */
-    B_INK = 0x2924,   /* #2b2622 */
-    B_KEY = 0x18e3,   /* #1e1c1a, the keys */
-    B_DIM = 0x8bee,   /* #8a7f70 */
-    B_REC = 0xca25,   /* #c8452e */
-    B_GO = 0x4c69     /* #4f8f4a */
+    B_PAPER = BACK,
+    B_INK = TEXT,
+    B_DIM = DIM,
+    B_WHITE = 0xffff,
+    B_REC = 0xfb4d,  /* #ff6b6b, the web app's record button */
+    B_GO = 0xd7bd,   /* #d4f5e9 */
+    B_SHELF = 0xff96 /* #fff3b0 */
 };
 static unsigned boomy_on;
 /* Five columns per glyph, bit 0 at the top. Digits followed by uppercase. */
@@ -75,6 +77,17 @@ static __attribute__((noinline)) void paint_fill(unsigned x, unsigned y, unsigne
         for (unsigned col = x; col < right; ++col)
             paint_pixels[(row - paint_top) * (paint_end - paint_x) + col - paint_x] = color;
 }
+/* Lowercase, added for Boom-y's sentence-case text. */
+static const uint8_t font_lower[26][5] = {
+    {0x20, 0x54, 0x54, 0x54, 0x78}, {0x7f, 0x48, 0x44, 0x44, 0x38}, {0x38, 0x44, 0x44, 0x44, 0x20},
+    {0x38, 0x44, 0x44, 0x48, 0x7f}, {0x38, 0x54, 0x54, 0x54, 0x18}, {0x08, 0x7e, 0x09, 0x01, 0x02},
+    {0x18, 0xa4, 0xa4, 0xa4, 0x7c}, {0x7f, 0x08, 0x04, 0x04, 0x78}, {0x00, 0x44, 0x7d, 0x40, 0x00},
+    {0x40, 0x80, 0x84, 0x7d, 0x00}, {0x7f, 0x10, 0x28, 0x44, 0x00}, {0x00, 0x41, 0x7f, 0x40, 0x00},
+    {0x7c, 0x04, 0x18, 0x04, 0x78}, {0x7c, 0x08, 0x04, 0x04, 0x78}, {0x38, 0x44, 0x44, 0x44, 0x38},
+    {0xfc, 0x24, 0x24, 0x24, 0x18}, {0x18, 0x24, 0x24, 0x18, 0xfc}, {0x7c, 0x08, 0x04, 0x04, 0x08},
+    {0x48, 0x54, 0x54, 0x54, 0x20}, {0x04, 0x3f, 0x44, 0x40, 0x20}, {0x3c, 0x40, 0x40, 0x20, 0x7c},
+    {0x1c, 0x20, 0x40, 0x20, 0x1c}, {0x3c, 0x40, 0x30, 0x40, 0x3c}, {0x44, 0x28, 0x10, 0x28, 0x44},
+    {0x9c, 0xa0, 0xa0, 0xa0, 0x7c}, {0x44, 0x64, 0x54, 0x4c, 0x44}};
 static const uint8_t punctuation[][6] = {
     {45,8,8,8,8,8}, {47,0x60,0x18,6,1,0}, {43,8,8,0x3e,8,8},
     {35,0x14,0x7f,0x14,0x7f,0x14}, {37,0x63,0x13,8,0x64,0x63},
@@ -94,24 +107,29 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
 {
     if (!s || !scale || scale > 4 || x >= FM1_SCREEN_WIDTH ||
         y >= FM1_SCREEN_HEIGHT || 7U * scale > FM1_SCREEN_HEIGHT - y) return;
-    unsigned w = 6U * scale, h = 7U * scale;
-    if (paint_rendering && (y >= paint_top + PAINT_ROWS || y + h <= paint_top)) return;
+    /* Lowercase tails (g, j, p, q, y) hang one row below the cell; that row
+     * draws only ink, so it never paints over what is underneath. */
+    unsigned w = 6U * scale, h = 7U * scale, tall = h + scale;
+    if (tall > FM1_SCREEN_HEIGHT - y) tall = h;
+    if (paint_rendering && (y >= paint_top + PAINT_ROWS || y + tall <= paint_top)) return;
     if (!paint_rendering) {
         unsigned n = (unsigned)strlen(s), available = (FM1_SCREEN_WIDTH - x) / w;
         if (n > available) n = available;
-        if (n) paint_mark(x, y, n * w, h);
+        if (n) paint_mark(x, y, n * w, tall);
         return;
     }
     for (; *s && x + w <= FM1_SCREEN_WIDTH; ++s, x += w) {
         if (x >= paint_end) break;
         if (x + w <= paint_x) continue;
-        char letter = *s >= 'a' && *s <= 'z' ? (char)(*s - 'a' + 'A') : *s;
+        char letter = *s;
         static const uint8_t blank[5] = {0};
         const uint8_t *shape = blank;
         if (*s >= '0' && *s <= '9')
             shape = font[*s - '0'];
         else if (letter >= 'A' && letter <= 'Z')
             shape = font[10 + letter - 'A'];
+        else if (letter >= 'a' && letter <= 'z')
+            shape = font_lower[letter - 'a'];
         else if (*s != ' ')
             for (unsigned i = 0; i < sizeof punctuation / sizeof punctuation[0]; ++i)
                 if ((uint8_t)*s == punctuation[i][0]) {
@@ -119,16 +137,17 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
                     break;
                 }
         unsigned first_row = y < paint_top ? paint_top : y;
-        unsigned end_row = y + h < paint_top + PAINT_ROWS ? y + h : paint_top + PAINT_ROWS;
+        unsigned end_row = y + tall < paint_top + PAINT_ROWS ? y + tall : paint_top + PAINT_ROWS;
         unsigned first_col = x < paint_x ? paint_x : x;
         unsigned end_col = x + w < paint_end ? x + w : paint_end;
         unsigned stride = paint_end - paint_x;
         for (unsigned row = first_row; row < end_row; ++row) {
-            unsigned mask = 1U << ((row - y) / scale);
+            unsigned mask = 1U << ((row - y) / scale), tail = row >= y + h;
             uint16_t *pixel = paint_pixels + (row - paint_top) * stride + first_col - paint_x;
-            for (unsigned col = first_col; col < end_col; ++col) {
+            for (unsigned col = first_col; col < end_col; ++col, ++pixel) {
                 unsigned column = (col - x) / scale;
-                *pixel++ = column < 5U && (shape[column] & mask) ? color : background;
+                if (column < 5U && (shape[column] & mask)) *pixel = color;
+                else if (!tail) *pixel = background;
             }
         }
     }
@@ -138,7 +157,8 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
 enum { OVERVIEW, STEPS, FM_EDIT, FM_ENV, FM_LFO, TONE_EDIT, MIX, BLE, PROJECT, NAME, EFFECTS, SOURCE, ACTIONS, STEP_EDIT, RHYTHM, FM_QUICK, PRESET_BROWSER, ARP_EDIT, STARTUP };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
 #define BUTTON(b) (1U << (b))
-static const uint16_t colors[8] = {0x3c9f, 0x07bf, 0x4eae, 0x06d4, 0xac9f, 0xed18, 0xff06, 0xfba5};
+/* Deep crayon: #d4a017 #e07b00 #d9534f #c2387a #8c4fd1 #2b8fd1 #1f9a7a #4f6fd1. */
+static const uint16_t colors[8] = {0xd502, 0xe3c0, 0xda89, 0xc1cf, 0x8a7a, 0x2c7a, 0x1ccf, 0x4b7a};
 static const uint8_t white_keys[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 /* FM1 EDIT key IDs 15,17,19,22,24,27,29,31,34,36 minus 14. */
 static const uint8_t edit_keys[10] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22};
@@ -1360,22 +1380,39 @@ static __attribute__((noinline)) void edit_page_draw(unsigned visible)
         text(8, 231, DEEP_FM ? "EDIT BACK  HOLD EDIT MORE" : "EDIT BACK  SELECT TRACK", 1, DIM, BACK);
     }
 }
+/* The eight cats' crayons, from the Boom-y web app: begging, hungry, wishful,
+ * irritated, protesting, scared, comforted, purr. */
+static const uint16_t boomy_cat_color[8] = {0xfe87, 0xfd88, 0xfe4a, 0xeaf3, 0xc3ff, 0xfc75, 0x7e9f, 0xa63f};
+/* An ink-outlined box, like the web app's crayon boxes. */
+static void boomy_box(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t fill)
+{
+    paint_fill(x, y, w, h, B_INK);
+    paint_fill(x + 2, y + 2, w - 4, h - 4, fill);
+}
+/* "Boom-y" with each letter a little high or low, like the web app's tilted title. */
+static void boomy_title(unsigned x, unsigned y, unsigned scale)
+{
+    static const char title[] = "Boom-y";
+    static const uint8_t lift[6] = {0, 2, 1, 3, 1, 0};
+    for (unsigned i = 0; i < 6; ++i) {
+        char letter[2] = {title[i], 0};
+        text(x + i * 6U * scale, y + lift[i] * scale / 2U, letter, scale, B_INK, B_PAPER);
+    }
+}
 static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 {
     if (cache->title_cache != 0) {
         cache->title_cache = 0;
-        /* Boom-y on a beige case: black ink, the version, and credit. */
-        text(48, 48, "BOOM-Y", 4, B_INK, B_PAPER);
-        text(54, 98, "CAT SOUNDS FOR THE FM1", 1, B_INK, B_PAPER);
-        text(60, 120, "BOOMY " BOOMY_VERSION " / OPEN " FM1_RELEASE_VERSION, 1, B_DIM, B_PAPER);
-        text(48, 208, "BASED ON M-VAVE FM1 OPEN", 1, B_DIM, B_PAPER);
+        boomy_title(48, 44, 4);
+        text(54, 98, "Cat sounds for the FM1", 1, B_INK, B_PAPER);
+        text(60, 120, "Boom-y " BOOMY_VERSION " / Open " FM1_RELEASE_VERSION, 1, B_DIM, B_PAPER);
+        text(48, 208, "Based on M-VAVE FM1 Open", 1, B_DIM, B_PAPER);
     }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;
     static const uint8_t height[8] = {8, 18, 30, 42, 42, 30, 18, 8};
     for (unsigned i = 0; i < 8; ++i)
-        paint_fill(58 + 16 * i, 166 - height[i] / 2, 12, height[i],
-                   i < boot_phase ? (i < 3 ? 0xe506 : i < 6 ? 0xd30f : 0x4cd7) : 0xde56);
+        boomy_box(58 + 16 * i, 166 - height[i] / 2, 12, height[i], i < boot_phase ? boomy_cat_color[i] : B_PAPER);
 }
 /* Boom-y's beginner page (boomy_screen.inc) replaces every stock page while on. */
 enum { BOOMY = STARTUP + 1 };
