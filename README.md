@@ -1,22 +1,26 @@
 # Boom-y for the M-VAVE FM1
 
-Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and knobs K1–K4 make and shape a loop. The screen always says what to press next, and GLO opens four pages of help.
+Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and knobs K1–K4 make and shape a loop. The screen always says what to press next, and GLO opens three pages of help.
 
 **Install it** from [amyjko.com/boomy/fm1](https://amyjko.com/boomy/fm1/) in Chrome or Edge on a computer. That page can also put the original firmware back.
 
-Boom-y is a fork of [M-VAVE's FM1 Open V14](https://github.com/m-vave/fm1_open). Everything the FM1 Open firmware does still works: press HOME for the full synth, and hold HOME there to come back to the cats.
+Boom-y is a fork of [M-VAVE's FM1 Open V14](https://github.com/m-vave/fm1_open). Almost everything the FM1 Open firmware does still works: press HOME for the full synth, and hold HOME there to come back to the cats.
+
+**The one thing removed:** M-VAVE's V14 image leaves only 345 bytes of flash free, and Boom-y needs about 6 KB. So the expert DX7 editor is compiled out (`FM1_DEEP_FM_EDITOR` in `app/screen.c`): the one-operator-at-a-time pages, the DX7 patch LFO page and patch renaming. Quick Edit, the DX7 envelope page, every other instrument's editors and every sound stay. On a DX7 track, SCL and a long EDIT open Quick Edit. Building with `-DFM1_DEEP_FM_EDITOR=1` brings the editor back, but then Boom-y no longer fits.
 
 ## What's different from FM1 Open
 
-- **Boom-y page** (`app/boomy_screen.inc`, included by `app/screen.c`). It appears at startup, in beige and black to match a beige FM1:
+- **Boom-y page** (`app/boomy_screen.inc`, included by `app/screen.c`). It appears at startup and looks like the web app: paper and ink, each cat in its web crayon, outlined boxes and sentence case (the font gains lowercase letters):
   - Keys: bottom keys 1–8 play the cats, then repeat. Each top key plays the cat on the bottom key just left of it.
-  - Knobs: K1 PITCH (±12 semitones, on every cat), K2 SPEED (60–180 BPM), K3 BARS (a 1-, 2- or 4-bar loop) and K4 VOLUME.
+  - Knobs: K1 Pitch (±12 semitones, on every cat), K2 Speed (60–180 BPM), K3 Bars (a 1-, 2- or 4-bar loop) and K4 Volume.
   - REC records, with a one-bar count-in. Recording again adds layers. Hold REC to undo the last take.
   - PLAY starts and stops. Hold PLAY to erase the loop.
   - SAVE keeps the song in slot 16, and it comes back at the next startup.
 - **Cat song** (`groove_boomy_build` in `app/presets.c`): a project named BOOM-Y with the sampler on track 8 and every other track muted. At startup, Boom-y keeps the last project if it is a cat song. Otherwise it reopens slot 16 or starts a new song. Your other saved projects are never overwritten.
 - **Cat sample bank** (`assets/boomy-cats.bank`), made by `tools/make-cat-bank.mjs` from `assets/cats/`. The cats are begging, hungry, wishful, irritated, protesting, scared, comforted and purr (about 9.5 of the 19.5 seconds the sampler holds). To swap cats, edit `tools/cats.mjs` and rebuild the bank.
 - **Startup logo** and the version `BOOMY_VERSION` in `app/version.h`.
+- **Colors on every page**: the full synth's pages also use the web app's paper and ink, with deeper crayons for track colors.
+- **Build flags** (`sdk/Build.ps1`): `app/screen.c` never inlines and `app/board/panel.c` is compiled for size, to make room.
 
 ## Building and testing
 
