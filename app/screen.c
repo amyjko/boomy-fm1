@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* Modified 2026-12-13 by Amy J. Ko for Boom-y: Boom-y beginner page (boomy_screen.inc) at startup, hold HOME to return, beige startup logo. */
+/* Modified 2026-12-13 by Amy J. Ko for Boom-y: Boom-y beginner page (boomy_screen.inc) at startup, HOME on the synth home page returns to it, Boom-y startup logo. */
 #include "instrument.h"
 #include "fm_patch.h"
 #include "version.h"
@@ -27,6 +27,7 @@ enum {
     B_SHELF = 0xff96 /* #fff3b0 */
 };
 static unsigned boomy_on;
+static uint32_t boomy_key_lit; /* Keys that play a cat on the Boom-y page. */
 /* Five columns per glyph, bit 0 at the top. Digits followed by uppercase. */
 static const uint8_t font[36][5] = {
     {0x3e, 0x51, 0x49, 0x45, 0x3e}, {0, 0x42, 0x7f, 0x40, 0},       {0x42, 0x61, 0x51, 0x49, 0x46},
@@ -1252,7 +1253,7 @@ static void leds(const struct groove_view *v, unsigned visible)
                 bits |= 1U << white_keys[t + 8];
         }
     } else if (visible == BOOMY) {
-        bits = (1U << 27) - 1U; /* Every key plays a cat, so every key stays lit. */
+        bits = boomy_key_lit; /* Keys that play a cat stay lit; spare keys stay dark. */
     } else
         for (unsigned key = 0; key < 27; ++key)
             if (key_note[key] != 0xff)

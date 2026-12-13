@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 /* Boom-y: a beginner's cat-sound page, shown at startup. Included by screen.c so it
  * shares the panel's drawing, MIDI and key bookkeeping; the stock pages are unchanged.
- * Every key plays one of eight cats from the sample bank on track 8. PLAY, REC and
+ * The bottom row's left eight keys play the eight cats from the sample bank, its
+ * right eight play them as kittens (an octave up), and the top row's first eight
+ * play them as big cats (an octave down); the last three top keys are silent and
+ * dark. Each layer is its own sampler track (BOOMY_LAYERS), so loops keep pitch. PLAY, REC and
  * knobs K1-K4 under the screen make and shape a loop. The screen always says what
  * to press next. HOME opens the full synth's home page; HOME there comes back
  * here, so HOME, HOME always returns to the cats from anywhere.
@@ -15,6 +18,7 @@ enum { BOOMY_HELP_PAGES = 5, BOOMY_HOLD_MS = 800, BOOMY_PITCH_RANGE = 12,
 static unsigned boomy_ready, boomy_help, boomy_last; /* boomy_on is declared in screen.c. */
 static uint32_t boomy_long, boomy_since[2], boomy_home_since; /* since: REC, PLAY */
 static unsigned boomy_home_used;
+/* Per key: pad | layer << 3, or 0xff for a silent key. */
 static uint8_t boomy_key_pad[27];
 /* Values gathered once per frame, before the LCD bands are painted. */
 static struct {
@@ -26,12 +30,15 @@ static struct {
 
 static void boomy_init(void)
 {
-    /* Bottom-row keys play cats 1-8 left to right, then repeat. A top-row key
-     * plays the cat on the bottom-row key just below and to its left. */
-    unsigned bottom = 0;
+    /* Bottom row: cats 1-8, then kittens 1-8. Top row: big cats 1-8, then silent. */
+    unsigned bottom = 0, top = 0;
+    boomy_key_lit = 0;
     for (unsigned key = 0; key < 27; ++key) {
-        if (bottom < 16 && white_keys[bottom] == key) ++bottom;
-        boomy_key_pad[key] = (uint8_t)((bottom - 1U) % SAMPLE_DRUM_PADS);
+        unsigned b = bottom < 16 && white_keys[bottom] == key;
+        unsigned n = b ? bottom++ : top++;
+        unsigned layer = b ? n / SAMPLE_DRUM_PADS : n < SAMPLE_DRUM_PADS ? 2U : 3U;
+        boomy_key_pad[key] = layer < BOOMY_LAYERS ? (uint8_t)(n % SAMPLE_DRUM_PADS | layer << 3) : 0xff;
+        if (layer < BOOMY_LAYERS) boomy_key_lit |= 1U << key;
     }
     boomy_on = 1;
     boomy_home_used = 1;
@@ -40,6 +47,15 @@ static void boomy_say(const char *message, uint32_t now)
 {
     notice = message;
     notice_until = now + 3000U;
+}
+/* The current project is a cat song with all three cat layers. */
+static unsigned boomy_is_song(void)
+{
+    char name[13];
+    groove_project_name(name);
+    for (unsigned layer = 0; layer < BOOMY_LAYERS; ++layer)
+        if (groove_source_type(BOOMY_TRACK - layer) != GROOVE_SAMPLE) return 0;
+    return groove_boomy_song(name);
 }
 static int boomy_pitch_now(void)
 {
@@ -55,9 +71,8 @@ static int boomy_pitch_now(void)
 static void boomy_setup(uint32_t now)
 {
     if (boomy_ready || !groove_project_restored()) return;
-    char name[13];
-    groove_project_name(name);
-    if (groove_source_type(BOOMY_TRACK) != GROOVE_SAMPLE || !groove_boomy_song(name)) {
+    if (!boomy_is_song()) {
+        char name[13];
         if (!release_keys()) return;
         int r = groove_project_info(BOOMY_SLOT, name);
         if (r == FM1_FLASH_BUSY) return;
@@ -66,7 +81,8 @@ static void boomy_setup(uint32_t now)
             r = groove_project_load_slot(BOOMY_SLOT);
             if (r == FM1_FLASH_BUSY) return;
         }
-        if (!saved || r) r = groove_boomy_load();
+        /* A cat song saved before kittens and big cats is started fresh. */
+        if (!saved || r || !boomy_is_song()) r = groove_boomy_load(), saved = 0;
         writing = 0;
         groove_edit_record(0, BOOMY_TRACK, 0);
         boomy_say(r ? "Couldn't open the|cats. Try HOME." : saved ? "Welcome back!|Your song is here." : NULL, now);
@@ -121,10 +137,11 @@ static void boomy_frame(void)
     if (bf.count > 4) bf.count = 4;
     bf.pads = 0;
     for (unsigned key = 0; key < 27; ++key)
-        if (key_note[key] != 0xff) bf.pads |= 1U << boomy_key_pad[key];
-    if (bf.view.playing && groove_source_type(BOOMY_TRACK) == GROOVE_SAMPLE) {
+        if (key_note[key] != 0xff && boomy_key_pad[key] != 0xff) bf.pads |= 1U << (boomy_key_pad[key] & 7U);
+    for (unsigned layer = 0; bf.view.playing && layer < BOOMY_LAYERS; ++layer) {
         struct groove_view cell = {0};
-        groove_get_view(BOOMY_TRACK, bf.view.play_step, &cell);
+        if (groove_source_type(BOOMY_TRACK - layer) != GROOVE_SAMPLE) continue;
+        groove_get_view(BOOMY_TRACK - layer, bf.view.play_step % groove_sequence_length(BOOMY_TRACK - layer), &cell);
         if (cell.step.velocity) bf.pads |= cell.step.drums & 0xffU;
     }
     for (unsigned pad = 0; pad < SAMPLE_DRUM_PADS; ++pad) {
@@ -193,7 +210,7 @@ static void boomy_pads(void)
     }
 }
 static const char *const boomy_help_text[BOOMY_HELP_PAGES] = {
-    "Play cats|Every key is a cat.|Cats 1 to 8 repeat|along the keys.|Top keys too!",
+    "Play cats|Bottom left: cats|Bottom right:|kittens (high)|Top: big cats",
     "Make a loop|Press REC, then|wait for 4 clicks.|Play cats. Press|REC again to stop.",
     "Oops?|Hold REC:|undo the last take.|Hold PLAY:|erase the loop.",
     "Knobs|Pitch: high/low|Speed: fast/slow|Bars: loop size|Vol: loud/soft",
@@ -231,9 +248,13 @@ static void boomy_middle(void)
     paint_fill(0, 78, 240, 115, B_PAPER);
     /* The cat you played last, by name, in its crayon. */
     if (boomy_last) {
-        const char *name = bf.names[boomy_last - 1];
+        static const char *const layers[BOOMY_LAYERS] = {"", "Kitten ", "Big "};
+        unsigned pad = (boomy_last - 1U) & 7U;
+        char name[24];
+        strcpy(name, layers[(boomy_last - 1U) >> 3]);
+        strncat(name, bf.names[pad], 15);
         unsigned w = 22U + (unsigned)strlen(name) * 12U, x = w < 240 ? (240 - w) / 2 : 0;
-        boomy_box(x, 81, 16, 16, boomy_cat_color[boomy_last - 1]);
+        boomy_box(x, 81, 16, 16, boomy_cat_color[pad]);
         text(x + 22, 82, name, 2, B_INK, B_PAPER);
     }
     boomy_lines(108, lines, B_PAPER);
@@ -301,7 +322,16 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
         boomy_long |= b;
         writing = 0;
         groove_edit_record(0, BOOMY_TRACK, v.play_step);
-        int r = !boomy_ready ? -1 : i ? groove_edit_clear(BOOMY_TRACK, 0, 2) : groove_edit_undo();
+        int r = !boomy_ready ? -1 : i ? 0 : groove_edit_undo();
+        /* Erase clears all three cat layers under one undo snapshot (each
+         * groove_edit_clear would take its own, so undo would restore only one). */
+        if (boomy_ready && i) {
+            struct groove_step empty[64];
+            memset(empty, 0, sizeof empty);
+            groove_edit_checkpoint(0x90000U + BOOMY_TRACK * 64U);
+            for (unsigned layer = 0; layer < BOOMY_LAYERS; ++layer)
+                groove_sequence_replace(BOOMY_TRACK - layer, 0, empty, 64);
+        }
         boomy_say(held[i][r != 0], now);
     }
     if (boomy_ready && (released & BUTTON(REC)) && !(boomy_long & BUTTON(REC))) {
@@ -325,8 +355,8 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
         int turn = c->encoders[2];
         if (turn) {
             int pitch = boomy_pitch_now(), next = clamp(pitch + turn, -BOOMY_PITCH_RANGE, BOOMY_PITCH_RANGE);
-            for (unsigned pad = 0; pad < SAMPLE_DRUM_PADS && next != pitch; ++pad)
-                groove_tone_edit(BOOMY_TRACK, pad, SAMPLE_DRUM_TUNE, next - pitch);
+            for (unsigned n = 0; n < SAMPLE_DRUM_PADS * BOOMY_LAYERS && next != pitch; ++n)
+                groove_tone_edit(BOOMY_TRACK - n / SAMPLE_DRUM_PADS, n % SAMPLE_DRUM_PADS, SAMPLE_DRUM_TUNE, next - pitch);
         }
         if (c->encoders[3]) {
             if (groove_clock_mode() == GROOVE_CLOCK_MIDI) {
@@ -340,25 +370,27 @@ static int boomy_control(const struct fm1_controls *c, uint32_t now)
             static const uint8_t lengths[3] = {16, 32, 64};
             unsigned at = groove_sequence_length(BOOMY_TRACK) <= 16 ? 0 : groove_sequence_length(BOOMY_TRACK) <= 32 ? 1 : 2;
             at = (unsigned)clamp((int)at + (c->encoders[4] > 0 ? 1 : -1), 0, 2);
-            groove_sequence_length_set(BOOMY_TRACK, lengths[at]);
+            for (unsigned layer = 0; layer < BOOMY_LAYERS; ++layer)
+                groove_sequence_length_set(BOOMY_TRACK - layer, lengths[at]);
         }
-        if (c->encoders[5]) groove_control_edit(BOOMY_TRACK, 0, c->encoders[5], 0);
+        for (unsigned layer = 0; c->encoders[5] && layer < BOOMY_LAYERS; ++layer)
+            groove_control_edit(BOOMY_TRACK - layer, 0, c->encoders[5], 0);
     }
     groove_edit_record(writing, BOOMY_TRACK, v.play_step);
     if (start && !post((uint8_t)start, 0, 0, 1)) return 0;
     uint32_t keys = boomy_ready ? c->keys & ~blocked_keys : 0;
-    unsigned channel = groove_midi_input_channel(BOOMY_TRACK);
     for (unsigned key = 0; key < 27; ++key) {
-        unsigned note = groove_pad_note(BOOMY_TRACK, boomy_key_pad[key]);
-        if (key_note[key] != 0xff && (!(keys & (1U << key)) || key_track[key] != BOOMY_TRACK)) {
+        unsigned pad = boomy_key_pad[key], cat = BOOMY_TRACK - (pad >> 3 & 3U);
+        unsigned note = pad == 0xff ? 255 : groove_pad_note(cat, pad & 7U);
+        if (key_note[key] != 0xff && (!(keys & (1U << key)) || key_track[key] != cat)) {
             if (!post((uint8_t)(0x80 + groove_midi_input_channel(key_track[key])), key_note[key], 0, 3)) return 0;
             key_note[key] = 0xff;
         }
         if ((keys & (1U << key)) && key_note[key] == 0xff && note < 128) {
-            if (!post((uint8_t)(0x90 + channel), (uint8_t)note, 100, 3)) return 0;
-            boomy_last = boomy_key_pad[key] + 1U;
+            if (!post((uint8_t)(0x90 + groove_midi_input_channel(cat)), (uint8_t)note, 100, 3)) return 0;
+            boomy_last = pad + 1U;
             key_note[key] = (uint8_t)note;
-            key_track[key] = BOOMY_TRACK;
+            key_track[key] = (uint8_t)cat;
         }
     }
     return 1;

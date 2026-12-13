@@ -239,6 +239,10 @@ int groove_factory_load(unsigned index);
  * BOOMY_SLOT (shown as slot 16). Restored reports when the boot-time load of the
  * last project has finished, so Boom-y can decide whether to start a new song. */
 enum { BOOMY_TRACK = 7, BOOMY_SLOT = GROOVE_PROJECT_SLOTS - 1, BOOMY_TEMPO = 100 };
+/* Boom-y's three layers of the same eight cats, one sampler track each: layer 0
+ * as recorded (track 8), 1 kittens an octave up (track 7), 2 big cats an octave
+ * down (track 6). Layer n is on track BOOMY_TRACK - n. */
+enum { BOOMY_LAYERS = 3, BOOMY_OCTAVE = 12 };
 int groove_boomy_build(struct groove_project *project);
 int groove_boomy_load(void);
 unsigned groove_boomy_song(const char name[12]);

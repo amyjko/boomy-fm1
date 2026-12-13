@@ -10,12 +10,14 @@ const root = join(import.meta.dirname, '..');
 const shots = join(root, 'build', 'shots');
 mkdirSync(shots, { recursive: true });
 const bank = new Uint8Array(readFileSync(join(root, 'assets', 'boomy-cats.bank')));
-const SAMPLER = 5, TRACK = 7;
+const SAMPLER = 5, TRACK = 7, KITTENS = 6, BIG_CATS = 5;
+const BLACK_KEYS = [...Array(27).keys()].filter((k) => !WHITE_KEYS.includes(k));
+const SPARE_KEYS = BLACK_KEYS.slice(8); // The last three top-row keys play nothing.
 
-function cats(sim) {
-	const s = sim.state(), at = 8 + TRACK * 20;
+function cats(sim, track = TRACK) {
+	const s = sim.state(), at = 8 + track * 20;
 	const steps = new DataView(s.buffer, s.byteOffset + at + 12, 8).getBigUint64(0, true);
-	return { type: s[at], volume: s[at + 2], playing: !!s[at + 6], steps, length: s[209 + TRACK], tempo: s[at + 10] | (s[at + 11] << 8) };
+	return { type: s[at], volume: s[at + 2], playing: !!s[at + 6], steps, length: s[209 + track], tempo: s[at + 10] | (s[at + 11] << 8) };
 }
 const knobs = (sim) => {
 	const at = sim.x.sim_knobs(), m = sim.memory;
@@ -33,17 +35,26 @@ const sim = new Sim().boot(1).loadBank(bank);
 sim.advance(600);
 sim.screenshot(join(shots, '1-ready.png'));
 
-check('starts on a new cat song with the sampler on track 8', () => {
+const allSteps = (sim) => [TRACK, KITTENS, BIG_CATS].map((t) => cats(sim, t).steps);
+
+check('starts on a new cat song with samplers on tracks 6-8', () => {
 	const c = cats(sim);
 	assert.equal(c.type, SAMPLER);
+	assert.equal(cats(sim, KITTENS).type, SAMPLER);
+	assert.equal(cats(sim, BIG_CATS).type, SAMPLER);
+	assert.equal(cats(sim, KITTENS).length, 32);
 	assert.equal(c.tempo, 100);
 	assert.equal(c.length, 32);
 	assert.equal(c.steps, 0n);
 	assert.deepEqual(knobs(sim), ['Pitch=0', 'Speed=100', 'Bars=2', 'Vol=100']);
 });
 
-check('every key makes a sound', () => {
-	for (let key = 0; key < 27; key++) assert.ok(sim.play(key, 120) > 0.01, `key ${key} is silent`);
+check('every key but the three spare top keys makes a sound', () => {
+	for (let key = 0; key < 27; key++) {
+		sim.advance(4000); // Let the last cat finish.
+		const loud = sim.play(key, 400) > 0.01;
+		assert.equal(loud, !SPARE_KEYS.includes(key), `key ${key}`);
+	}
 });
 
 check('a held key lights its cat', () => {
@@ -54,10 +65,11 @@ check('a held key lights its cat', () => {
 	sim.advance(400);
 });
 
-check('every key and the buttons Boom-y uses stay lit; the rest are dark', () => {
+check('keys that play cats and the buttons Boom-y uses stay lit; the rest are dark', () => {
 	const lit = [...sim.state().slice(168, 168 + BUTTONS.length)].map((on, i) => (on ? BUTTONS[i] : '')).filter(Boolean);
 	assert.deepEqual(lit.sort(), ['GLO', 'HOME', 'PLAY', 'REC', 'SAVE']);
-	assert.ok(sim.state().slice(168 + BUTTONS.length, 168 + BUTTONS.length + 27).every((on) => on), 'every key is lit');
+	const keys = [...sim.state().slice(168 + BUTTONS.length, 168 + BUTTONS.length + 27)];
+	assert.deepEqual(keys.map((on, k) => (on ? -1 : k)).filter((k) => k >= 0), SPARE_KEYS);
 });
 
 check('the pitch, speed, loop and volume knobs work and stay in range', () => {
@@ -87,31 +99,34 @@ check('REC counts in, records cats into the loop, and REC stops recording', () =
 	sim.screenshot(join(shots, '3-count-in.png'));
 	sim.advance(2400 - 300); // One bar at 100 BPM.
 	sim.screenshot(join(shots, '4-recording.png'));
-	for (const key of [0, 2, 4, 6]) {
-		sim.play(WHITE_KEYS[key], 150);
+	for (const key of [WHITE_KEYS[0], WHITE_KEYS[2], WHITE_KEYS[9], BLACK_KEYS[3]]) {
+		sim.play(key, 150);
 		sim.advance(400);
 	}
 	sim.tap('REC');
 	sim.advance(200);
-	assert.ok(cats(sim).steps > 0n, 'the take should be in the loop');
+	assert.ok(cats(sim).steps > 0n, 'the cats should be in the loop');
+	assert.ok(cats(sim, KITTENS).steps > 0n, 'the kitten should be in the loop');
+	assert.ok(cats(sim, BIG_CATS).steps > 0n, 'the big cat should be in the loop');
 	assert.ok(cats(sim).playing);
 	sim.screenshot(join(shots, '5-playing.png'));
 });
 
 check('holding REC undoes the take; holding again brings it back', () => {
-	const before = cats(sim).steps;
+	const before = allSteps(sim);
 	sim.hold('REC');
-	assert.equal(cats(sim).steps, 0n);
+	assert.deepEqual(allSteps(sim), [0n, 0n, 0n]);
 	sim.screenshot(join(shots, '6-undone.png'));
 	sim.hold('REC');
-	assert.equal(cats(sim).steps, before);
+	assert.deepEqual(allSteps(sim), before);
 });
 
 check('holding PLAY erases the loop; PLAY stops and starts', () => {
+	const before = allSteps(sim);
 	sim.hold('PLAY');
-	assert.equal(cats(sim).steps, 0n);
+	assert.deepEqual(allSteps(sim), [0n, 0n, 0n]);
 	sim.hold('REC'); // Undo the erase.
-	assert.ok(cats(sim).steps > 0n);
+	assert.deepEqual(allSteps(sim), before);
 	if (cats(sim).playing) sim.tap('PLAY');
 	assert.ok(!cats(sim).playing);
 	sim.tap('PLAY');
