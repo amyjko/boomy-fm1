@@ -14,6 +14,17 @@ enum {
     GREEN = 0x07e0,
     AMBER = 0xfd20
 };
+/* Boom-y's colors match a beige FM1 with black keys (see boomy_screen.inc). */
+enum {
+    B_PAPER = 0xeef8, /* #e8dcc4, the case */
+    B_CARD = 0xde56,  /* #d9cbb0 */
+    B_INK = 0x2924,   /* #2b2622 */
+    B_KEY = 0x18e3,   /* #1e1c1a, the keys */
+    B_DIM = 0x8bee,   /* #8a7f70 */
+    B_REC = 0xca25,   /* #c8452e */
+    B_GO = 0x4c69     /* #4f8f4a */
+};
+static unsigned boomy_on;
 /* Five columns per glyph, bit 0 at the top. Digits followed by uppercase. */
 static const uint8_t font[36][5] = {
     {0x3e, 0x51, 0x49, 0x45, 0x3e}, {0, 0x42, 0x7f, 0x40, 0},       {0x42, 0x61, 0x51, 0x49, 0x46},
@@ -441,10 +452,11 @@ static void knob(unsigned col, const char *label, const char *value, uint16_t co
         return;
     cache->foot_cache[col] = sig;
     unsigned x = 6 + 59 * col;
-    paint_fill(x, 195, 54, 32, BACK);
-    paint_fill(x, 195, 54, 2, color);
-    text(x, 200, label, 1, TEXT, BACK);
-    text(x, 212, value, strlen(value) <= 4 ? 2 : 1, color, BACK);
+    uint16_t back = boomy_on ? B_PAPER : BACK;
+    paint_fill(x, 195, 54, 32, back);
+    paint_fill(x, 195, 54, 2 + boomy_on, color);
+    text(x, 200, label, 1, boomy_on ? B_INK : TEXT, back);
+    text(x, 212, value, strlen(value) <= 4 ? 2 : 1, boomy_on ? B_INK : color, back);
 }
 static __attribute__((noinline)) void header(const struct groove_view *v)
 {
@@ -767,7 +779,7 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
             text(8, 146, patch[141] ? "KEY SYNC ON" : "KEY SYNC OFF", 1, TEXT, BACK);
             text(124, 146, "PM SENS", 1, DIM, BACK);
             number(178, 146, patch[143], 1, 1, TEXT, BACK);
-        } else
+        } else if (DEEP_FM)
             algorithm_draw(patch[134], controls->operators);
     }
     uint32_t sig = patch[134] | ((uint32_t)patch[135] << 5) | ((uint32_t)controls->mono << 8);
@@ -1349,10 +1361,10 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
     if (cache->title_cache != 0) {
         cache->title_cache = 0;
         /* Boom-y on a beige case: black ink, the version, and credit. */
-        text(48, 48, "BOOM-Y", 4, 0x2924, 0xeef8);
-        text(54, 98, "CAT SOUNDS FOR THE FM1", 1, 0x2924, 0xeef8);
-        text(60, 120, "BOOMY " BOOMY_VERSION " / OPEN " FM1_RELEASE_VERSION, 1, 0x8bee, 0xeef8);
-        text(48, 208, "BASED ON M-VAVE FM1 OPEN", 1, 0x8bee, 0xeef8);
+        text(48, 48, "BOOM-Y", 4, B_INK, B_PAPER);
+        text(54, 98, "CAT SOUNDS FOR THE FM1", 1, B_INK, B_PAPER);
+        text(60, 120, "BOOMY " BOOMY_VERSION " / OPEN " FM1_RELEASE_VERSION, 1, B_DIM, B_PAPER);
+        text(48, 208, "BASED ON M-VAVE FM1 OPEN", 1, B_DIM, B_PAPER);
     }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;
@@ -1363,7 +1375,6 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 }
 /* Boom-y's beginner page (boomy_screen.inc) replaces every stock page while on. */
 enum { BOOMY = STARTUP + 1 };
-static unsigned boomy_on;
 static void boomy_init(void);
 static void boomy_frame(void);
 static void boomy_draw(void);
@@ -1372,7 +1383,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
     unsigned visible = boot_active ? STARTUP : boomy_on ? BOOMY : glo_down && glo_used ? MIX : page;
     if (visible != cache->shown_page) {
         cache->shown_page = visible;
-        paint_fill(0, 0, 240, 240, visible == BOOMY || visible == STARTUP ? 0xeef8 : BACK);
+        paint_fill(0, 0, 240, 240, visible == BOOMY || visible == STARTUP ? B_PAPER : BACK);
         if (visible != STARTUP && visible != BOOMY) paint_fill(0, 29, 240, 1, PANEL);
         cache->header_cache = cache->title_cache = cache->middle_cache = cache->hint_cache = cache->hold_cache = cache->seq_cache = ~0U;
         memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
@@ -2653,7 +2664,7 @@ void groove_screen_control(void)
         cursor = transport.play_step;
     transport_seen = transport.playing;
     if (!boomy_on && boomy_home_hold(&controls, now)) {
-        boomy_enter(now);
+        boomy_switch(1, now);
         input_changed = 1;
     }
     if (boomy_on) {

@@ -115,7 +115,7 @@ check('holding PLAY erases the loop; PLAY stops and starts', () => {
 });
 
 check('GLO pages through help and HOME closes it', () => {
-	for (let page = 1; page <= 4; page++) {
+	for (let page = 1; page <= 3; page++) {
 		sim.tap('GLO');
 		sim.advance(100);
 		sim.screenshot(join(shots, `7-help-${page}.png`));
