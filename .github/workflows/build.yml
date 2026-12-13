@@ -52,6 +52,7 @@ jobs:
           path: C:\JL
           key: jieli-2.5.3-${{ env.JL_INSTALLER_SHA256 }}
       - name: Install the JieLi toolchain 2.5.3
+        timeout-minutes: 15
         if: steps.toolchain.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
@@ -59,9 +60,10 @@ jobs:
           curl.exe --fail --location --retry 3 --output $installer https://jl-update.oss-cn-shenzhen.aliyuncs.com/2.5.3.exe
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:JL_INSTALLER_SHA256) { throw "Installer hash $hash does not match" }
-          # Inno Setup installer: unattended, into C:\JL.
-          $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\JL' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          # An Inno Setup installer. Unpack it rather than run it, so no dialog can stall the build.
+          choco install innoextract --no-progress -y
+          innoextract --silent --extract --output-dir C:\JL $installer
+          if ($LASTEXITCODE -ne 0) { throw "innoextract exited with $LASTEXITCODE" }
       - name: Find the PI32 compiler
         shell: pwsh
         run: |
@@ -81,7 +83,17 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc "dist/boomy-fm1-$version.fwsc"
           Copy-Item assets/boomy-cats.bank dist/boomy-cats.bank
-          Copy-Item build/dx7/firmware-report.json, build/dx7/package-report.json dist/
+          Copy-Item build/dx7/firmware-report.json, build/dx7/package-report.json, build/dx7/build-identity.json dist/
+          # The package description M-VAVE's browser updater expects (FM1Web.prepare), minus the file itself.
+          $identity = Get-Content build/dx7/build-identity.json -Raw | ConvertFrom-Json
+          $product = [regex]::Match((Get-Content app/version.h -Raw), '#define FM1_UPDATE_PRODUCT "([^"]+)"').Groups[1].Value
+          $fwsc = "dist/boomy-fm1-$version.fwsc"
+          [ordered]@{ version=$version; firmware=[ordered]@{ schema=1; product=$product; profile='dx7'; family=7;
+            release_version=$identity.release_version; build_id=$identity.build_id;
+            sha256=(Get-FileHash $fwsc -Algorithm SHA256).Hash.ToLowerInvariant(); bytes=(Get-Item $fwsc).Length;
+            loader_sha256=(Get-FileHash sdk/tools/pack/ota.bin -Algorithm SHA256).Hash.ToLowerInvariant();
+            file="boomy-fm1-$version.fwsc" } } | ConvertTo-Json -Depth 4 | Out-File dist/boomy-fm1.json -Encoding utf8
+          Get-Content dist/boomy-fm1.json
           Push-Location dist
           Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
             "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"

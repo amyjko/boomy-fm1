@@ -2,7 +2,7 @@
 /* Boom-y: a beginner's cat-sound page, shown at startup. Included by screen.c so it
  * shares the panel's drawing, MIDI and key bookkeeping; the stock pages are unchanged.
  * Every key plays one of eight cats from the sample bank on track 8. PLAY, REC and
- * the four knobs under the screen make and shape a loop. The screen always says what
+ * knobs K1-K4 under the screen make and shape a loop. The screen always says what
  * to press next. HOME opens the full synth; holding HOME there comes back here.
  * Colors match a beige FM1 with black keys. Nothing moves except loop feedback. */
 enum {
@@ -206,9 +206,9 @@ static const char *const boomy_help_text[BOOMY_HELP_PAGES][8] = {
     {"MAKE A LOOP", "1 PRESS REC. LISTEN TO 4 CLICKS.", "2 PLAY CATS. THEY REPEAT EACH",
      "  TIME THE LOOP COMES AROUND.", "3 PRESS REC AGAIN TO STOP.",
      "  RECORD AGAIN TO ADD MORE CATS.", "HOLD REC: UNDO THE LAST TAKE", "HOLD PLAY: ERASE THE WHOLE LOOP"},
-    {"THE 4 KNOBS", "TURN THE KNOBS UNDER THE SCREEN:", "PITCH      CATS SING HIGHER OR",
-     "           LOWER (AND SHORTER)", "SPEED      HOW FAST THE LOOP GOES",
-     "LOOP BARS  1, 2 OR 4 BARS LONG", "VOLUME     HOW LOUD THE CATS ARE", ""},
+    {"KNOBS K1-K4", "TURN THE KNOBS UNDER THE SCREEN:", "K1 PITCH  CATS SING HIGHER OR",
+     "          LOWER (AND SHORTER)", "K2 SPEED  HOW FAST THE LOOP GOES",
+     "K3 BARS   LOOP IS 1, 2 OR 4 BARS", "K4 VOLUME HOW LOUD THE CATS ARE", ""},
     {"SAVE AND MORE", "SAVE: KEEP YOUR SONG. IT COMES", "BACK WHEN YOU TURN THE SYNTH ON.",
      "HOME: THE FULL FM SYNTH, WITH", "ALL ITS SOUNDS AND TOOLS.",
      "HOLD HOME THERE TO COME BACK", "TO THE CATS.", ""}};
@@ -273,14 +273,14 @@ static void boomy_footer(void)
     char value[12];
     if (bf.pitch > 0) { value[0] = '+'; decimal(value + 1, bf.pitch, 1); }
     else decimal(value, bf.pitch, 1);
-    boomy_knob(0, "PITCH", value, boomy_family[0]);
+    boomy_knob(0, "K1 PITCH", value, boomy_family[0]);
     if (bf.view.clock_mode) strcpy(value, "EXT");
     else decimal(value, bf.view.tempo, 1);
-    boomy_knob(1, "SPEED", value, boomy_family[1]);
+    boomy_knob(1, "K2 SPEED", value, boomy_family[1]);
     decimal(value, (int)bf.bars, 1);
-    boomy_knob(2, "LOOP BARS", value, boomy_family[2]);
+    boomy_knob(2, "K3 BARS", value, boomy_family[2]);
     decimal(value, bf.view.volume, 1);
-    boomy_knob(3, "VOLUME", value, B_INK);
+    boomy_knob(3, "K4 VOLUME", value, B_INK);
     if (paint_rendering && paint_top + PAINT_ROWS <= 229) return;
     if (notice && (int32_t)(frame_time - notice_until) >= 0) notice = NULL;
     const char *line = notice ? notice : boomy_help ? "GLO: NEXT PAGE    HOME: CLOSE HELP"

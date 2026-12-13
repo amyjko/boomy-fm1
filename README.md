@@ -1,6 +1,6 @@
 # Boom-y for the M-VAVE FM1
 
-Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and the four knobs under the screen make and shape a loop. The screen always says what to press next, and GLO opens four pages of help.
+Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and knobs K1–K4 make and shape a loop. The screen always says what to press next, and GLO opens four pages of help.
 
 **Install it** from [amyjko.com/boomy/fm1](https://amyjko.com/boomy/fm1/) in Chrome or Edge on a computer. That page can also put the original firmware back.
 
@@ -10,7 +10,7 @@ Boom-y is a fork of [M-VAVE's FM1 Open V14](https://github.com/m-vave/fm1_open).
 
 - **Boom-y page** (`app/boomy_screen.inc`, included by `app/screen.c`). It appears at startup, in beige and black to match a beige FM1:
   - Keys: bottom keys 1–8 play the cats, then repeat. Each top key plays the cat on the bottom key just left of it.
-  - Knobs: PITCH (±12 semitones, on every cat), SPEED (60–180 BPM), LOOP BARS (1, 2 or 4) and VOLUME.
+  - Knobs: K1 PITCH (±12 semitones, on every cat), K2 SPEED (60–180 BPM), K3 BARS (a 1-, 2- or 4-bar loop) and K4 VOLUME.
   - REC records, with a one-bar count-in. Recording again adds layers. Hold REC to undo the last take.
   - PLAY starts and stops. Hold PLAY to erase the loop.
   - SAVE keeps the song in slot 16, and it comes back at the next startup.
