@@ -76,6 +76,13 @@ jobs:
       - name: Build the firmware
         shell: pwsh
         run: ./sdk/Build.ps1 -FirmwareOnly
+      - name: Keep the link map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: link-map
+          path: build/dx7/sdk.map
+          if-no-files-found: ignore
       - name: Collect the release files
         shell: pwsh
         run: |
