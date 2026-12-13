@@ -131,6 +131,14 @@ static const uint16_t colors[8] = {0x3c9f, 0x07bf, 0x4eae, 0x06d4, 0xac9f, 0xed1
 static const uint8_t white_keys[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 /* FM1 EDIT key IDs 15,17,19,22,24,27,29,31,34,36 minus 14. */
 static const uint8_t edit_keys[10] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22};
+/* Boom-y needs the flash that M-VAVE's deep DX7 operator editor (FM_EDIT, and
+ * the DX7 patch LFO page) used. Quick Edit, the DX7 envelope page and every
+ * other source's editors stay. Build with -DFM1_DEEP_FM_EDITOR=1 to restore
+ * it, at the cost of Boom-y no longer fitting. */
+#ifndef FM1_DEEP_FM_EDITOR
+#define FM1_DEEP_FM_EDITOR 0
+#endif
+enum { DEEP_FM = FM1_DEEP_FM_EDITOR };
 static const struct fm_page {
     const char *title, *label[4];
     uint8_t parameter[4], per_operator;
@@ -689,11 +697,11 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
     uint32_t shape = patch[134] | (op << 5) | ((uint32_t)controls->operators << 8);
     if (page == FM_ENV)
         shape = signature(controls->enabled, controls->envelope, 4);
-    else if (page == FM_EDIT &&
+    else if (DEEP_FM && page == FM_EDIT &&
              (fm_group == 1 || fm_group == 2 || fm_group == 6 || fm_group == 7)) {
         unsigned offset = op == 6 ? 126 : (5 - op) * 21;
         shape = signature(op, patch + offset, 8);
-    } else if (page == FM_LFO)
+    } else if (DEEP_FM && page == FM_LFO)
         memcpy(&shape, patch + 141, 3);
     if (cache->title_cache != title) {
         cache->title_cache = title;
@@ -701,13 +709,13 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
         text(8, 35, "T", 1, colors[track], BACK);
         number(14, 35, track + 1, 1, 1, colors[track], BACK);
         text(30, 35, "DX7", 1, TEXT, BACK);
-        text(64, 35, page == FM_ENV ? "AMP ENV" : p->title, 1, colors[track], BACK);
-        if (page == FM_EDIT) {
+        text(64, 35, page == FM_ENV ? "AMP ENV" : DEEP_FM ? p->title : "QUICK EDIT", 1, colors[track], BACK);
+        if (DEEP_FM && page == FM_EDIT) {
             number(206, 35, operator_page[track][op] + 1, 1, 1, TEXT, BACK);
             text(212, 35, op < 6 ? "/6" : op == 6 ? "/2" : "/1", 1, DIM, BACK);
         }
         for (unsigned i = 0; i < 6; ++i) {
-            uint16_t bg = i == op && page == FM_EDIT ? colors[track] : PANEL;
+            uint16_t bg = DEEP_FM && i == op && page == FM_EDIT ? colors[track] : PANEL;
             paint_fill(8 + i * 38, 51, 34, 16, bg);
             uint16_t fg = bg == colors[track] ? BACK : TEXT;
             text(13 + i * 38, 56, controls->operators & (1U << i) ? "X " : "OP", 1, fg, bg);
@@ -732,7 +740,7 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
             unsigned color = controls->enabled ? colors[track] : DIM;
             line(20, 167, x1, 114, color); line(x1, 114, x2, y, color);
             line(x2, y, x3, y, color); line(x3, y, 220, 167, color);
-        } else if (page == FM_EDIT &&
+        } else if (DEEP_FM && page == FM_EDIT &&
                    (fm_group == 1 || fm_group == 2 || fm_group == 6 || fm_group == 7)) {
             unsigned offset = op == 6 ? 126 : (5 - op) * 21;
             text(8, 80, "RATE / LEVEL PREVIEW", 1, DIM, BACK);
@@ -751,7 +759,7 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
                 x = next;
                 last_y = y;
             }
-        } else if (page == FM_LFO) {
+        } else if (DEEP_FM && page == FM_LFO) {
             static const char *const waves[6] = {"TRIANGLE", "SAW DOWN", "SAW UP",
                                                  "SQUARE",   "SINE",     "S/HOLD"};
             text(8, 91, "LFO WAVE", 1, DIM, BACK);
@@ -1204,7 +1212,7 @@ static void leds(const struct groove_view *v, unsigned visible)
         for (unsigned key = 0; key < 27; ++key)
             if (key_note[key] != 0xff)
                 bits |= 1U << key;
-    if (visible == FM_EDIT) {
+    if (DEEP_FM && visible == FM_EDIT) {
         for (unsigned i = 0; i < 10; ++i) bits &= ~(1U << edit_keys[i]);
         for (unsigned i = 0; i < 6; ++i)
             if (!(frame_controls.operators & (1U << i))) bits |= 1U << edit_keys[i];
@@ -1227,7 +1235,7 @@ static void leds(const struct groove_view *v, unsigned visible)
         | ((step_pages ? first + 16 < v->sequence_length : octave > 0) << OCT_UP)
         | ((visible == OVERVIEW) << HOME) | ((visible == EFFECTS) << FX)
         | ((groove_arp_enabled(track) != 0) << ARP)
-        | ((visible == FM_EDIT && (fm_group == 4 || fm_group == 5)) << SCL)
+        | ((DEEP_FM && visible == FM_EDIT && (fm_group == 4 || fm_group == 5)) << SCL)
         | ((visible == STEPS || visible == ACTIONS || visible == STEP_EDIT || visible == RHYTHM) << SEQ)
         | ((writing != 0) << REC)
         | ((v->playing != 0) << PLAY) | ((visible == MIX) << GLO)
@@ -1504,7 +1512,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
             label = labels[col];
             decimal(value, controls.envelope[col], 1);
             strcat(value, "%");
-        } else if (visible == FM_EDIT || visible == FM_LFO) {
+        } else if (DEEP_FM && (visible == FM_EDIT || visible == FM_LFO)) {
             unsigned parameter = fm_parameter(col);
             label = fm_pages[fm_group].label[col];
             if (parameter == 255)
@@ -1568,7 +1576,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
                        : visible == OVERVIEW ? "PRESETS PRESET  HOLD HOME: CATS"
                        : visible == STEPS    ? "PRESETS STEP  OCT PAGE  HOLD SEQ MORE"
                        : visible == MIX      ? "KEYS MUTE/SOLO  GLO / HOME BACK"
-                       : visible == FM_EDIT  ? "BLACK OP  SELECT PAGE  EDIT BACK"
+                       : DEEP_FM && visible == FM_EDIT ? "BLACK OP  SELECT PAGE  EDIT BACK"
                        : visible == FM_ENV && v->type != GROOVE_DX7 ? "ENV BACK  SELECT TRACK"
                        : visible == FM_ENV   ? "PRESETS ENV ON/OFF  HOME TRACKS"
                        : visible == TONE_EDIT && !advanced_edit
@@ -1993,7 +2001,9 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
             if (page != EFFECTS) effects_page = 0;
             open_subpage(EFFECTS);
         } else if (pressed & BUTTON(SCL)) {
-            if (groove_source_type(track) == GROOVE_DX7) {
+            if (groove_source_type(track) == GROOVE_DX7 && !DEEP_FM) {
+                page = FM_QUICK;
+            } else if (groove_source_type(track) == GROOVE_DX7) {
                 op = operator_selected[track] < 6 ? operator_selected[track] : 0;
                 operator_selected[track] = (uint8_t)op;
                 operator_page[track][op] = (uint8_t)(page == FM_EDIT && fm_group == 4 ? 5 : 4);
@@ -2012,13 +2022,13 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         } else if (pressed & BUTTON(ENV)) {
             if (groove_pad_count(track)) drum_parts[track] = (uint8_t)drum;
             open_subpage(FM_ENV);
-        } else open_subpage(FM_LFO);
+        } else if (DEEP_FM || groove_source_type(track) != GROOVE_DX7) open_subpage(FM_LFO);
         goto controls_done;
     }
     if (edit_down && !edit_long && now - edit_ms >= 600U &&
         !(controls->buttons & (BUTTON(SEQ) | BUTTON(REC) | BUTTON(HOME)))) {
         edit_long = advanced_edit = 1;
-        page = groove_source_type(track) == GROOVE_DX7 ? FM_EDIT : TONE_EDIT;
+        page = groove_source_type(track) != GROOVE_DX7 ? TONE_EDIT : DEEP_FM ? FM_EDIT : FM_QUICK;
         goto controls_done;
     }
     if (arp_tap) {
@@ -2394,7 +2404,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                                              : fm_encoder_delta(2 + col, controls->encoders[2 + col]));
                         }
                 } else if (page >= FM_EDIT && page <= FM_LFO) {
-                    if (page == FM_EDIT) {
+                    if (DEEP_FM && page == FM_EDIT) {
                         for (unsigned i = 0; i < 10; ++i) {
                             uint32_t bit = 1U << edit_keys[i];
                             if ((key_down & ~blocked_keys) & bit) {
@@ -2426,7 +2436,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                         fm_group = op < 6    ? operator_page[track][op]
                                    : op == 6 ? 6 + operator_page[track][op]
                                              : 8;
-                    } else if (page == FM_LFO) {
+                    } else if (DEEP_FM && page == FM_LFO) {
                         lfo_page[track] =
                             (uint8_t)clamp((int)lfo_page[track] + controls->encoders[0], 0, 1);
                         fm_group = 9 + lfo_page[track];
@@ -2436,7 +2446,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                             if (page == FM_ENV)
                                 groove_adsr_edit(track, col,
                                                  fm_encoder_delta(2 + col, controls->encoders[2 + col]));
-                            else
+                            else if (DEEP_FM)
                                 groove_fm_edit(track, fm_parameter(col),
                                                fm_encoder_delta(2 + col, controls->encoders[2 + col]));
                         }
@@ -2515,7 +2525,7 @@ controls_done:
         if (!post(command, 0, 0, 1)) return 0;
     }
     unsigned mode = navigation_mode();
-    if (page != FM_EDIT || glo_down)
+    if (!DEEP_FM || page != FM_EDIT || glo_down)
         operator_held = operator_long = 0;
     if (mode != old_mode || page != old_page) {
         blocked_keys |= old_keys;
@@ -2532,7 +2542,7 @@ controls_done:
     uint32_t keys = controls->keys & ~blocked_keys;
     /* EDIT's labelled black keys select OP1..6 / Pitch / Global / Mono / Poly;
      * they must never also generate keyboard MIDI, including on page changes. */
-    if (page == FM_EDIT)
+    if (DEEP_FM && page == FM_EDIT)
         for (unsigned i = 0; i < 10; ++i)
             keys &= ~(1U << edit_keys[i]);
     if (page == TONE_EDIT && groove_source_type(track) == GROOVE_303)
@@ -2658,7 +2668,7 @@ void groove_screen_control(void)
     unsigned old_page = page;
     unsigned boundary =
         controls.buttons != previous_buttons || controls.encoders[0] || controls.encoders[6];
-    if (page == FM_EDIT && !glo_down) {
+    if (DEEP_FM && page == FM_EDIT && !glo_down) {
         for (unsigned i = 0; i < 10; ++i)
             boundary |= (key_down & (1U << edit_keys[i])) != 0;
     } else if (page == TONE_EDIT && groove_source_type(track) == GROOVE_303 && !glo_down) {
@@ -2720,6 +2730,7 @@ unsigned groove_screen_preset_position(void)
 int groove_screen_open(unsigned target)
 {
     if (target > ARP_EDIT || target == PROJECT) return -1;
+    if (!DEEP_FM && groove_source_type(track) == GROOVE_DX7 && (target == FM_EDIT || target == FM_LFO)) return -1;
     boot_active = 0;
     unsigned quick = target == FM_QUICK;
     if (quick && groove_source_type(track) != GROOVE_DX7) target = TONE_EDIT;

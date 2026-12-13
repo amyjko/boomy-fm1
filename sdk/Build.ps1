@@ -380,7 +380,8 @@ try {
         $options += @('-fwrapv','-fno-fast-math','-ffp-contract=off')
         # Storage and screen run only from control; keep audio DSP on O2.
         if ($source -in @('app/project.c','app/transfer.c','app/samples.c','app/screen.c','app/presets.c','app/midi_router.c','app/fm_factory.c','app/fm_library.c')) { $options += '-Oz' }
-        if ($source -eq 'app/screen.c') { $options += '-fno-inline-functions' }
+        # Boom-y: the UI needs every byte; screen code never inlines.
+        if ($source -eq 'app/screen.c') { $options += @('-fno-inline-functions','-mllvm','-inline-threshold=0') }
         $arguments = @($options) + @('-MMD','-MF',($output + '.d'),'-c',$inputFile,'-o',$output)
         Write-Host "Compile $source"
         Run (Join-Path $bin 'clang.exe') $arguments
