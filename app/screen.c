@@ -470,18 +470,22 @@ static void knob(unsigned col, const char *label, const char *value, uint16_t co
         memcpy(web_knobs[col][1], value, n);
     }
 #endif
-    if (paint_rendering && (paint_top >= 227 || paint_top + PAINT_ROWS <= 195)) return;
+    if (paint_rendering && (paint_top >= 227U + 13U * boomy_on || paint_top + PAINT_ROWS <= 195)) return;
     uint32_t sig =
         signature(signature(color, label, (unsigned)strlen(label)), value, (unsigned)strlen(value));
     if (cache->foot_cache[col] == sig)
         return;
     cache->foot_cache[col] = sig;
-    unsigned x = 6 + 59 * col;
-    uint16_t back = boomy_on ? B_PAPER : BACK;
-    paint_fill(x, 195, 54, 32, back);
-    paint_fill(x, 195, 54, 2 + boomy_on, color);
-    text(x, 200, label, 1, boomy_on ? B_INK : TEXT, back);
-    text(x, 212, value, strlen(value) <= 4 ? 2 : 1, boomy_on ? B_INK : color, back);
+    /* Boom-y draws the label as large as the value, in the whole bottom strip,
+       on columns sized to Pitch, Speed, Bars and Vol so they keep a clear gap. */
+    static const uint8_t big_x[4] = {2, 72, 142, 200}, big_w[4] = {70, 70, 58, 40};
+    unsigned big = boomy_on;
+    unsigned x = big ? big_x[col & 3] : 6 + 59 * col;
+    uint16_t back = big ? B_PAPER : BACK;
+    paint_fill(x, 195, big ? big_w[col & 3] : 54, 32 + 13 * big, back);
+    paint_fill(x, 195, big ? big_w[col & 3] - 12U : 54, 2 + big, color);
+    text(x, 200 + big, label, 1 + big, big ? B_INK : TEXT, back);
+    text(x, 212 + 8 * big, value, strlen(value) <= 4 ? 2 : 1, big ? B_INK : color, back);
 }
 static __attribute__((noinline)) void header(const struct groove_view *v)
 {
@@ -1247,6 +1251,8 @@ static void leds(const struct groove_view *v, unsigned visible)
             if (frame_views[t].solo)
                 bits |= 1U << white_keys[t + 8];
         }
+    } else if (visible == BOOMY) {
+        bits = (1U << 27) - 1U; /* Every key plays a cat, so every key stays lit. */
     } else
         for (unsigned key = 0; key < 27; ++key)
             if (key_note[key] != 0xff)
@@ -1412,10 +1418,10 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 {
     if (cache->title_cache != 0) {
         cache->title_cache = 0;
-        boomy_title(48, 44, 4);
-        text(54, 98, "Cat sounds for the FM1", 1, B_INK, B_PAPER);
-        text(60, 120, "Boom-y " BOOMY_VERSION " / Open " FM1_RELEASE_VERSION, 1, B_DIM, B_PAPER);
-        text(48, 208, "Based on M-VAVE FM1 Open", 1, B_DIM, B_PAPER);
+        boomy_title(48, 40, 4);
+        text(60, 92, "Cat sounds", 2, B_INK, B_PAPER);
+        text(84, 116, BOOMY_VERSION, 2, B_DIM, B_PAPER);
+        text(18, 206, "Based on FM1 Open", 2, B_DIM, B_PAPER);
     }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;

@@ -1,6 +1,6 @@
 # Boom-y for the M-VAVE FM1
 
-Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and knobs K1–K4 make and shape a loop. The screen always says what to press next, and GLO opens three pages of help.
+Boom-y turns the FM1 into a cat-sound instrument for people who have never used a synth. It is the hardware version of [Boom-y on the web](https://amyjko.com/boomy/). Every key plays one of eight cat recordings. PLAY, REC and knobs K1–K4 make and shape a loop. The screen always says what to press next, and GLO opens five pages of help.
 
 **Install it** from [amyjko.com/boomy/fm1](https://amyjko.com/boomy/fm1/) in Chrome or Edge on a computer. That page can also put the original firmware back.
 

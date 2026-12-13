@@ -6,6 +6,6 @@
 #define FM1_RELEASE_VERSION "V14"
 #define FM1_UPDATE_PRODUCT "FM-1_8000014"
 /* Boom-y cat firmware, built on FM1 Open V14. */
-#define BOOMY_VERSION "1.0.1"
+#define BOOMY_VERSION "1.0.2"
 
 #endif
