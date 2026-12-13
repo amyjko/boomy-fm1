@@ -726,8 +726,8 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
             number(206, 35, operator_page[track][op] + 1, 1, 1, TEXT, BACK);
             text(212, 35, op < 6 ? "/6" : op == 6 ? "/2" : "/1", 1, DIM, BACK);
         }
-        for (unsigned i = 0; i < 6; ++i) {
-            uint16_t bg = DEEP_FM && i == op && page == FM_EDIT ? colors[track] : PANEL;
+        for (unsigned i = 0; i < 6 * DEEP_FM; ++i) {
+            uint16_t bg = i == op && page == FM_EDIT ? colors[track] : PANEL;
             paint_fill(8 + i * 38, 51, 34, 16, bg);
             uint16_t fg = bg == colors[track] ? BACK : TEXT;
             text(13 + i * 38, 56, controls->operators & (1U << i) ? "X " : "OP", 1, fg, bg);
@@ -782,6 +782,8 @@ static __attribute__((noinline, cold, minsize)) void fm_draw(const uint8_t patch
         } else if (DEEP_FM)
             algorithm_draw(patch[134], controls->operators);
     }
+    /* Without the deep editor this only draws the DX7 envelope, which has no summary row. */
+    if (!DEEP_FM) return;
     uint32_t sig = patch[134] | ((uint32_t)patch[135] << 5) | ((uint32_t)controls->mono << 8);
     sig = signature(sig, patch + 145, 10);
     if (cache->middle_cache == sig) return;
@@ -1347,13 +1349,15 @@ static __attribute__((noinline)) void edit_page_draw(unsigned visible)
         text(56, 76, frame_views[track].modified ? "*" : " ", 1, AMBER, BACK);
         text(70, 72, name, 2, TEXT, BACK);
         text(8, 102, "PRESETS SELECT VOICE", 1, TEXT, BACK);
-        text(8, 126, "HOLD EDIT OPERATOR PARAMETERS", 1, DIM, BACK);
-        text(8, 148, "ENV ENVELOPE    LFO MODULATION", 1, DIM, BACK);
-        text(8, 170, "SEL SCALING     KEYS PLAY", 1, DIM, BACK);
+        if (DEEP_FM) {
+            text(8, 126, "HOLD EDIT OPERATOR PARAMETERS", 1, DIM, BACK);
+            text(8, 148, "ENV ENVELOPE    LFO MODULATION", 1, DIM, BACK);
+            text(8, 170, "SEL SCALING     KEYS PLAY", 1, DIM, BACK);
+        } else text(8, 126, "ENV ENVELOPE    KEYS PLAY", 1, DIM, BACK);
         static const char *const labels[] = {"ALGORITHM", "FEEDBACK", "TRANSPOSE", "LEVEL"};
         int values[] = {frame_patch[134] + 1, frame_patch[135], (int)frame_patch[144] - 24, frame_views[track].volume};
         for (unsigned i = 0; i < 4; ++i) { char value[12]; decimal(value, values[i], 1); knob(i, labels[i], value, colors[i]); }
-        text(8, 231, "EDIT BACK  HOLD EDIT MORE", 1, DIM, BACK);
+        text(8, 231, DEEP_FM ? "EDIT BACK  HOLD EDIT MORE" : "EDIT BACK  SELECT TRACK", 1, DIM, BACK);
     }
 }
 static __attribute__((noinline, cold, minsize)) void boot_draw(void)
