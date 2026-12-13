@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* Modified 2026-12-13 by Amy J. Ko for Boom-y: Boom-y beginner page (boomy_screen.inc) at startup, hold HOME to return, beige startup logo. */
 #include "instrument.h"
 #include "fm_patch.h"
 #include "version.h"
@@ -1339,26 +1340,32 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 {
     if (cache->title_cache != 0) {
         cache->title_cache = 0;
-        text(86, 48, "FM1", 4, TEXT, BACK);
-        text(81, 98, "OFFICIAL OPEN", 1, ACCENT, BACK);
-        text((240 - 12 * (sizeof FM1_RELEASE_VERSION - 1)) / 2, 120,
-             FM1_RELEASE_VERSION, 2, TEXT, BACK);
-        text(102, 208, "M-VAVE", 1, DIM, BACK);
+        /* Boom-y on a beige case: black ink, the version, and credit. */
+        text(48, 48, "BOOM-Y", 4, 0x2924, 0xeef8);
+        text(54, 98, "CAT SOUNDS FOR THE FM1", 1, 0x2924, 0xeef8);
+        text(60, 120, "BOOMY " BOOMY_VERSION " / OPEN " FM1_RELEASE_VERSION, 1, 0x8bee, 0xeef8);
+        text(48, 208, "BASED ON M-VAVE FM1 OPEN", 1, 0x8bee, 0xeef8);
     }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;
     static const uint8_t height[8] = {8, 18, 30, 42, 42, 30, 18, 8};
     for (unsigned i = 0; i < 8; ++i)
         paint_fill(58 + 16 * i, 166 - height[i] / 2, 12, height[i],
-                   i < boot_phase ? colors[i] : PANEL);
+                   i < boot_phase ? (i < 3 ? 0xe506 : i < 6 ? 0xd30f : 0x4cd7) : 0xde56);
 }
+/* Boom-y's beginner page (boomy_screen.inc) replaces every stock page while on. */
+enum { BOOMY = STARTUP + 1 };
+static unsigned boomy_on;
+static void boomy_init(void);
+static void boomy_frame(void);
+static void boomy_draw(void);
 static void draw_page_body(const struct fm1_ble_status *ble)
 {
-    unsigned visible = boot_active ? STARTUP : glo_down && glo_used ? MIX : page;
+    unsigned visible = boot_active ? STARTUP : boomy_on ? BOOMY : glo_down && glo_used ? MIX : page;
     if (visible != cache->shown_page) {
         cache->shown_page = visible;
-        paint_fill(0, 0, 240, 240, BACK);
-        if (visible != STARTUP) paint_fill(0, 29, 240, 1, PANEL);
+        paint_fill(0, 0, 240, 240, visible == BOOMY || visible == STARTUP ? 0xeef8 : BACK);
+        if (visible != STARTUP && visible != BOOMY) paint_fill(0, 29, 240, 1, PANEL);
         cache->header_cache = cache->title_cache = cache->middle_cache = cache->hint_cache = cache->hold_cache = cache->seq_cache = ~0U;
         memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
@@ -1371,6 +1378,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
     if (visible == STARTUP) { boot_draw(); return; }
     const struct groove_view *views = frame_views, *v = &views[track];
     if (!paint_rendering) leds(v, visible);
+    if (visible == BOOMY) { boomy_draw(); return; }
     if (visible == PRESET_BROWSER) {
         preset_draw();
         return;
@@ -1557,7 +1565,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
                                                              : "STEP REC - PLAY KEYS  REC TO FINISH"
                        : visible == OVERVIEW && (previous_buttons & BUTTON(HOME))
                            ? "PRESETS SOURCE  EDIT PARAMETERS"
-                       : visible == OVERVIEW ? "PRESETS PRESET  ALGO ENGINE"
+                       : visible == OVERVIEW ? "PRESETS PRESET  HOLD HOME: CATS"
                        : visible == STEPS    ? "PRESETS STEP  OCT PAGE  HOLD SEQ MORE"
                        : visible == MIX      ? "KEYS MUTE/SOLO  GLO / HOME BACK"
                        : visible == FM_EDIT  ? "BLACK OP  SELECT PAGE  EDIT BACK"
@@ -1576,7 +1584,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
 static void draw_page(const struct fm1_ble_status *ble)
 {
     draw_page_body(ble);
-    if (boot_active || (paint_rendering && paint_top >= 30)) return;
+    if (boot_active || boomy_on || (paint_rendering && paint_top >= 30)) return;
     uint32_t since = 0;
     unsigned active = 1;
     if (glo_down && !glo_used) since = glo_ms;
@@ -1632,6 +1640,7 @@ static void draw(const struct fm1_ble_status *ble)
             frame_effects[2] = frame_views[track].volume;
         }
     }
+    if (boomy_on) boomy_frame();
     memset(frame_patch, 0, sizeof frame_patch);
     memset(&frame_controls, 0, sizeof frame_controls);
     if (visible == TONE_EDIT || (visible == FM_ENV && groove_source_type(track) != GROOVE_DX7))
@@ -1801,6 +1810,7 @@ void groove_screen_init(void)
     paint_next = paint_rendering = paint_priority = 0;
     memset(encoder_direction, 0, sizeof encoder_direction);
     memset(encoder_speed, 0, sizeof encoder_speed);
+    boomy_init();
     fm1_controls_init();
     for (unsigned key = 0; key < 41; ++key) fm1_led_set(key, 0);
     fm1_screen_init();
@@ -1837,6 +1847,7 @@ void groove_screen_tap(uint32_t now)
     notice = bpm < 0 ? "TAP: EXTERNAL MIDI CLOCK" : bpm ? "TAP TEMPO APPLIED" : "TAP AGAIN / HOME+SEQ";
     notice_until = now + 1500U;
 }
+#include "boomy_screen.inc"
 static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                           const struct fm1_ble_status *ble)
 {
@@ -2631,6 +2642,19 @@ void groove_screen_control(void)
     if (!transport.playing && transport_seen && step_follow && !writing)
         cursor = transport.play_step;
     transport_seen = transport.playing;
+    if (!boomy_on && boomy_home_hold(&controls, now)) {
+        boomy_enter(now);
+        input_changed = 1;
+    }
+    if (boomy_on) {
+        if (!boomy_control(&controls, now)) return;
+        if (now - frame_ms >= 33U || input_changed || saved_cache.shown_page == ~0U) {
+            frame_ms = now;
+            draw(&ble);
+        }
+        paint_flush();
+        return;
+    }
     unsigned old_page = page;
     unsigned boundary =
         controls.buttons != previous_buttons || controls.encoders[0] || controls.encoders[6];
@@ -2736,7 +2760,7 @@ static struct web_target web_targets[32];
 static unsigned web_target_count;
 unsigned groove_screen_web_context(void)
 {
-    unsigned context[] = {page, track, groove_source_type(track), op, fm_group,
+    unsigned context[] = {boomy_on ? BOOMY + boomy_help : page, track, groove_source_type(track), op, fm_group,
         tone_part(), tone_pages[track][tone_slot()], effects_page,
         ble_view, advanced_edit, glo_down && glo_used,
         (page == STEP_EDIT || (page == STEPS && seq_page)) ? cursor : 0, seq_page, arp_page};
@@ -2745,7 +2769,7 @@ unsigned groove_screen_web_context(void)
 unsigned groove_screen_web_mask(void)
 {
     unsigned mask = 0;
-    if (glo_down && glo_used) return 0;
+    if (boomy_on || (glo_down && glo_used)) return 0;
     if (page == OVERVIEW || page == STEPS || page == MIX || page == FM_EDIT ||
         page == FM_ENV || page == FM_LFO || page == TONE_EDIT || page == EFFECTS ||
         page == STEP_EDIT || page == RHYTHM || page == FM_QUICK || page == ARP_EDIT) {
@@ -2783,7 +2807,7 @@ const void *groove_screen_web_targets(void)
      * Refresh the shared draw metadata before exposing its edit targets. */
     struct fm1_ble_status status = {0}; fm1_ble_get_status(&status); draw(&status);
     web_target_count = 0;
-    if (glo_down && glo_used) return web_targets;
+    if (boomy_on || (glo_down && glo_used)) return web_targets;
     struct groove_view v; groove_get_view(track, cursor, &v);
     unsigned type = groove_source_type(track);
     if (page != BLE && page != PROJECT && page != PRESET_BROWSER && !v.clock_mode)

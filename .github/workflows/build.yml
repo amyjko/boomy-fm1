@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
+# Builds and tests Boom-y for the FM1.
+# - simulator: compiles the browser simulator on Linux and runs the Boom-y checks (tools/boomy-test.mjs).
+# - firmware: installs JieLi's Windows toolchain 2.5.3 and builds the .fwsc firmware package.
+# A v* tag also publishes a GitHub release with the firmware, the cat sample bank and their hashes.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install WASI SDK 27
+        run: |
+          mkdir -p build/tools
+          curl -sSfL -o build/tools/wasi.tar.gz https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/wasi-sdk-27.0-x86_64-linux.tar.gz
+          echo "b7d4d944c88503e4f21d84af07ac293e3440b1b6210bfd7fe78e0afd92c23bc2  build/tools/wasi.tar.gz" | sha256sum -c -
+          tar -xzf build/tools/wasi.tar.gz -C build/tools
+      - name: Build the simulator
+        run: tools/build-simulator.sh
+      - name: Test Boom-y in the simulator
+        run: node tools/boomy-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/shots/
+
+  firmware:
+    runs-on: windows-latest
+    env:
+      JL_INSTALLER_SHA256: 399bd518a28e47a7a0394506cebd5bf658748a58cd6b7c02512e24b4b88c5a5e
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache the JieLi toolchain
+        id: toolchain
+        uses: actions/cache@v4
+        with:
+          path: C:\JL
+          key: jieli-2.5.3-${{ env.JL_INSTALLER_SHA256 }}
+      - name: Install the JieLi toolchain 2.5.3
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'jl-2.5.3.exe'
+          curl.exe --fail --location --retry 3 --output $installer https://jl-update.oss-cn-shenzhen.aliyuncs.com/2.5.3.exe
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:JL_INSTALLER_SHA256) { throw "Installer hash $hash does not match" }
+          # Inno Setup installer: unattended, into C:\JL.
+          $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\JL' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+      - name: Find the PI32 compiler
+        shell: pwsh
+        run: |
+          $clang = Get-ChildItem -Path C:\JL -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\pi32\\bin\\clang\.exe$' } | Select-Object -First 1
+          if (!$clang) { throw 'The JieLi installer did not leave pi32\bin\clang.exe under C:\JL' }
+          $pi32 = Split-Path (Split-Path $clang.FullName)
+          "FM1_PI32_TOOLCHAIN=$pi32" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Toolchain: $pi32"
+      - name: Build the firmware
+        shell: pwsh
+        run: ./sdk/Build.ps1 -FirmwareOnly
+      - name: Collect the release files
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content app/version.h -Raw), '#define BOOMY_VERSION "([^"]+)"').Groups[1].Value
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc "dist/boomy-fm1-$version.fwsc"
+          Copy-Item assets/boomy-cats.bank dist/boomy-cats.bank
+          Copy-Item build/dx7/firmware-report.json, build/dx7/package-report.json dist/
+          Push-Location dist
+          Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Out-File SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Boom-y cat firmware for the M-VAVE FM1, built from $env:GITHUB_SHA. Install it from https://amyjko.com/boomy/fm1/. " +
+            "Source: https://github.com/$env:GITHUB_REPOSITORY/archive/refs/tags/$env:GITHUB_REF_NAME.tar.gz (GPLv3 with the FM1 SDK linking exception; see LICENSE.md and THIRD_PARTY.md)."
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File).FullName --title "Boom-y $env:GITHUB_REF_NAME" --notes $notes

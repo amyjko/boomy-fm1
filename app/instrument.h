@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* Modified 2026-12-13 by Amy J. Ko for Boom-y: declares the Boom-y cat song API. */
 #ifndef FM1_INSTRUMENT_H
 #define FM1_INSTRUMENT_H
 #include "engine.h"
@@ -233,6 +234,15 @@ enum { GROOVE_FACTORY_PROJECTS = 16 };
 const char *groove_factory_name(unsigned index);
 int groove_factory_build(unsigned index, struct groove_project *project);
 int groove_factory_load(unsigned index);
+/* Boom-y: a cat song is a project named "BOOM-Y" whose track 8 is the sampler
+ * holding the cat bank. Build/load never write Flash; Boom-y saves its song to
+ * BOOMY_SLOT (shown as slot 16). Restored reports when the boot-time load of the
+ * last project has finished, so Boom-y can decide whether to start a new song. */
+enum { BOOMY_TRACK = 7, BOOMY_SLOT = GROOVE_PROJECT_SLOTS - 1, BOOMY_TEMPO = 100 };
+int groove_boomy_build(struct groove_project *project);
+int groove_boomy_load(void);
+unsigned groove_boomy_song(const char name[12]);
+unsigned groove_project_restored(void);
 /* Bluetooth master preserves audio preference and MIDI role while disabled. */
 enum { GROOVE_RADIO_ON = 1, GROOVE_RADIO_AUDIO = 2, GROOVE_RADIO_MIDI = 4,
        GROOVE_RADIO_ALL = 7 };

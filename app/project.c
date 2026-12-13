@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* Modified 2026-12-13 by Amy J. Ko for Boom-y: adds groove_boomy_load and groove_project_restored. */
 /* Modified 2026-10-17: bind tuning to project contents, not device settings;
  * preserve valid version-1 entries before rewriting their project records;
  * defer edit checkpoints until allocation succeeds; reject tuned saves that
@@ -673,6 +674,15 @@ int groove_factory_load(unsigned index)
     if (!r) { tuning_zero(); groove_project_touch(); }
     return r;
 }
+int groove_boomy_load(void)
+{
+    int r = groove_boomy_build(&record.project);
+    if (r) return r;
+    r = apply_edit(&record.project, 0x84100U);
+    if (!r) { tuning_zero(); groove_project_touch(); }
+    return r;
+}
+unsigned groove_project_restored(void) { return !restore_pending; }
 /* BLE MIDI follows the radio master switch. Ignore the old separate MIDI-off
  * preference without changing the stored settings layout or writing at boot. */
 unsigned groove_settings_radio_flags(void) { return (GROOVE_RADIO_ALL ^ settings.radio_off) | GROOVE_RADIO_MIDI; }

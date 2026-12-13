@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* Modified 2026-12-13 by Amy J. Ko for Boom-y: adds the Boom-y cat song (groove_boomy_build). */
 #include "instrument.h"
 #include "fm_patch.h"
 #include "drum808.h"
@@ -282,4 +283,43 @@ int groove_factory_build(unsigned index, struct groove_project *p)
         }
     }
     return groove_project_valid(p) ? 0 : GROOVE_PROJECT_INVALID;
+}
+
+/* Boom-y's cat song: track 8 is the sampler with the cat bank, every other
+ * track is empty and muted. 100 BPM and a two-bar loop match the web app; the
+ * click sounds only while recording, after a one-bar count-in. Cats play at
+ * their recorded pitch: no variation or velocity darkening. Purr chokes itself,
+ * so a re-tap restarts it rather than piling up. */
+int groove_boomy_build(struct groove_project *p)
+{
+    if (!p) return GROOVE_PROJECT_INVALID;
+    memset(p, 0, sizeof *p);
+    memset(p->name, ' ', sizeof p->name); memcpy(p->name, "BOOM-Y", 6);
+    p->tempo = BOOMY_TEMPO;
+    p->mute = (uint8_t)~(1U << BOOMY_TRACK);
+    unsigned delay = FM1_SAMPLE_RATE * 60U * 3U / (BOOMY_TEMPO * 32U);
+    p->effects[0] = 56; p->effects[1] = (uint8_t)((delay - 166U + 7U) / 14U);
+    p->effects[2] = 20; p->effects[3] = 70;
+    groove_sequence_defaults(&p->sequence);
+    p->sequence.metronome = 1;
+    p->sequence.count_in = 1;
+    groove_project_arp_defaults(p);
+    for (unsigned t = 0; t < GROOVE_TRACKS; ++t) {
+        const struct part empty = {GROOVE_PSG, LEAD, 0, 100, 0}, cats = {GROOVE_SAMPLE, BEAT, 0, 100, 3};
+        preset(&p->preset[t], t == BOOMY_TRACK ? &cats : &empty);
+    }
+    struct groove_preset *cats = &p->preset[BOOMY_TRACK];
+    for (unsigned pad = 0; pad < SAMPLE_DRUM_PADS; ++pad) {
+        uint8_t *pot = cats->data + pad * SAMPLE_DRUM_PARAMS;
+        pot[SAMPLE_DRUM_LEVEL] = 110;
+        pot[SAMPLE_DRUM_VARIATION] = 0;
+        pot[SAMPLE_DRUM_VELOCITY_LPF] = 0;
+        pot[SAMPLE_DRUM_CHOKE] = pad == SAMPLE_DRUM_PADS - 1 ? 1 : 0;
+    }
+    cats->sequence_pages = 2; /* Two bars of sixteenths. */
+    return groove_project_valid(p) ? 0 : GROOVE_PROJECT_INVALID;
+}
+unsigned groove_boomy_song(const char name[12])
+{
+    return name && !memcmp(name, "BOOM-Y", 6);
 }
