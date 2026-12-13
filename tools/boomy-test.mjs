@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { Sim, WHITE_KEYS } from './sim.mjs';
+import { BUTTONS, Sim, WHITE_KEYS } from './sim.mjs';
 
 const root = join(import.meta.dirname, '..');
 const shots = join(root, 'build', 'shots');
@@ -52,6 +52,11 @@ check('a held key lights its cat', () => {
 	sim.screenshot(join(shots, '2-key-held.png'));
 	sim.key(WHITE_KEYS[4], false);
 	sim.advance(400);
+});
+
+check('the buttons Boom-y uses stay lit, and the rest are dark', () => {
+	const lit = [...sim.state().slice(168, 168 + BUTTONS.length)].map((on, i) => (on ? BUTTONS[i] : '')).filter(Boolean);
+	assert.deepEqual(lit.sort(), ['GLO', 'HOME', 'PLAY', 'REC', 'SAVE']);
 });
 
 check('the pitch, speed, loop and volume knobs work and stay in range', () => {

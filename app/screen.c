@@ -156,6 +156,8 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
  * quarter of the 64-step pattern. All drawing and edits run on app_control. */
 enum { OVERVIEW, STEPS, FM_EDIT, FM_ENV, FM_LFO, TONE_EDIT, MIX, BLE, PROJECT, NAME, EFFECTS, SOURCE, ACTIONS, STEP_EDIT, RHYTHM, FM_QUICK, PRESET_BROWSER, ARP_EDIT, STARTUP };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
+/* Boom-y's beginner page (boomy_screen.inc) replaces every stock page while on. */
+enum { BOOMY = STARTUP + 1 };
 #define BUTTON(b) (1U << (b))
 /* Deep crayon: #d4a017 #e07b00 #d9534f #c2387a #8c4fd1 #2b8fd1 #1f9a7a #4f6fd1. */
 static const uint16_t colors[8] = {0xd502, 0xe3c0, 0xda89, 0xc1cf, 0x8a7a, 0x2c7a, 0x1ccf, 0x4b7a};
@@ -1279,6 +1281,10 @@ static void leds(const struct groove_view *v, unsigned visible)
         | ((visible == FM_EDIT || visible == TONE_EDIT || visible == FM_QUICK || visible == STEP_EDIT) << EDIT)
         | ((visible == FM_ENV) << ENV) | ((visible == FM_LFO) << LFO)
         | ((visible == PROJECT || visible == SOURCE || (visible == ACTIONS && action_confirm)) << SAVE);
+    /* Boom-y lights the buttons it uses, steadily, so their labels can be read;
+     * the rest stay dark because they do nothing there. */
+    if (visible == BOOMY)
+        bits = (1U << REC) | (1U << PLAY) | (1U << GLO) | (1U << HOME) | (1U << SAVE);
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -1417,8 +1423,6 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
     for (unsigned i = 0; i < 8; ++i)
         boomy_box(58 + 16 * i, 166 - height[i] / 2, 12, height[i], i < boot_phase ? boomy_cat_color[i] : B_PAPER);
 }
-/* Boom-y's beginner page (boomy_screen.inc) replaces every stock page while on. */
-enum { BOOMY = STARTUP + 1 };
 static void boomy_init(void);
 static void boomy_frame(void);
 static void boomy_draw(void);
