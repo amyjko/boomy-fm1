@@ -163,7 +163,7 @@ static const uint8_t white_keys[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19,
 /* FM1 EDIT key IDs 15,17,19,22,24,27,29,31,34,36 minus 14. */
 static const uint8_t edit_keys[10] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22};
 /* Boom-y needs the flash that M-VAVE's deep DX7 operator editor (FM_EDIT, and
- * the DX7 patch LFO page) used. Quick Edit, the DX7 envelope page and every
+ * the DX7 patch LFO and patch name pages) used. Quick Edit, the DX7 envelope page and every
  * other source's editors stay. Build with -DFM1_DEEP_FM_EDITOR=1 to restore
  * it, at the cost of Boom-y no longer fitting. */
 #ifndef FM1_DEEP_FM_EDITOR
@@ -190,7 +190,10 @@ static const char *const source_names[] = {"DX7 FM", "BASS 303", "DRUM 808", "PS
 static const char *const actions[] = {"STEP DETAILS", "RHYTHM / RECORD", "COPY STEP", "COPY PAGE", "COPY TRACK",
     "PASTE STEP", "PASTE PAGE", "PASTE TRACK", "CLEAR STEP", "CLEAR PAGE", "CLEAR TRACK",
     "REPEAT TO 32", "REPEAT TO 48", "REPEAT TO 64", "UNDO / REDO", "COPY TIMBRE", "PASTE TIMBRE",
-    "DX7 PATCH NAME", "BLUETOOTH / CLOCK", "STOP ALL / REWIND"};
+#if FM1_DEEP_FM_EDITOR
+    "DX7 PATCH NAME",
+#endif
+    "BLUETOOTH / CLOCK", "STOP ALL / REWIND"};
 enum { ACTION_COUNT = sizeof actions / sizeof actions[0] };
 static unsigned source_preview, action, action_confirm, tone_clip_ready;
 static struct groove_preset tone_clip;
@@ -1456,7 +1459,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
         edit_page_draw(visible);
         return;
     }
-    if (visible == NAME) {
+    if (DEEP_FM && visible == NAME) {
         name_draw();
         return;
     }
@@ -2032,7 +2035,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         if (tapped) page = page == MIX ? music_page : MIX;
     }
     if ((controls->buttons & (BUTTON(EDIT) | BUTTON(REC))) == (BUTTON(EDIT) | BUTTON(REC)) &&
-        (pressed & (BUTTON(EDIT) | BUTTON(REC))) && groove_source_type(track) == GROOVE_DX7) {
+        (pressed & (BUTTON(EDIT) | BUTTON(REC))) && groove_source_type(track) == GROOVE_DX7 && DEEP_FM) {
         writing = rec_before_press;
         edit_down = glo_down = 0;
         page = NAME; name_cursor = 0;
@@ -2211,10 +2214,10 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
             else if (action == 14) r = groove_edit_undo();
             else if (action == 15) { r = groove_timbre_export(track, (uint8_t *)&tone_clip, sizeof tone_clip); tone_clip_ready = !r; }
             else if (action == 16) r = tone_clip_ready ? groove_timbre_import(track, (uint8_t *)&tone_clip, sizeof tone_clip) : -1;
-            else if (action == 17) {
+            else if (DEEP_FM && action == 17) {
                 if (groove_source_type(track) == GROOVE_DX7) { page = NAME; name_cursor = 0; }
                 else r = -1;
-            } else if (action == 18) { page = BLE; ble_view = ble_forget = ble_action = 0; ble_result = 0; }
+            } else if (action == 17U + DEEP_FM) { page = BLE; ble_view = ble_forget = ble_action = 0; ble_result = 0; }
             else {
                 if (!post(0xff, 0, 0, 1)) return 0;
                 memset(key_note, 0xff, sizeof key_note); project_keys = 0; writing = 0; page = OVERVIEW;
@@ -2267,7 +2270,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
             notice_until = now + 2000U;
             project_operation = 0;
         }
-    } else if (page == NAME) {
+    } else if (DEEP_FM && page == NAME) {
         name_cursor = (unsigned)clamp((int)name_cursor + controls->encoders[0], 0, 9);
         if (controls->encoders[2]) {
             uint8_t patch[156];
@@ -2385,7 +2388,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                             notice = "RANGE / GATE FOR MELODIC TRACKS"; notice_until = now + 2000U;
                         } else groove_arp_edit(track, i, controls->encoders[2 + i]);
                     }
-                } else if (page == NAME) {
+                } else if (DEEP_FM && page == NAME) {
                     name_cursor = (unsigned)clamp((int)name_cursor + controls->encoders[0], 0, 9);
                     if (controls->encoders[2]) {
                         uint8_t name_patch[156];
@@ -2782,7 +2785,7 @@ unsigned groove_screen_preset_position(void)
 int groove_screen_open(unsigned target)
 {
     if (target > ARP_EDIT || target == PROJECT) return -1;
-    if (!DEEP_FM && groove_source_type(track) == GROOVE_DX7 && (target == FM_EDIT || target == FM_LFO)) return -1;
+    if (!DEEP_FM && (target == NAME || (groove_source_type(track) == GROOVE_DX7 && (target == FM_EDIT || target == FM_LFO)))) return -1;
     boot_active = 0;
     unsigned quick = target == FM_QUICK;
     if (quick && groove_source_type(track) != GROOVE_DX7) target = TONE_EDIT;
