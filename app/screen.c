@@ -1638,7 +1638,7 @@ static void draw_page_body(const struct fm1_ble_status *ble)
                                                              : "STEP REC - PLAY KEYS  REC TO FINISH"
                        : visible == OVERVIEW && (previous_buttons & BUTTON(HOME))
                            ? "PRESETS SOURCE  EDIT PARAMETERS"
-                       : visible == OVERVIEW ? "PRESETS PRESET  HOLD HOME: CATS"
+                       : visible == OVERVIEW ? "HOME: BACK TO CATS"
                        : visible == STEPS    ? "PRESETS STEP  OCT PAGE  HOLD SEQ MORE"
                        : visible == MIX      ? "KEYS MUTE/SOLO  GLO / HOME BACK"
                        : DEEP_FM && visible == FM_EDIT ? "BLACK OP  SELECT PAGE  EDIT BACK"
@@ -2057,9 +2057,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         if (pressed & BUTTON(HOME)) {
             if (page == ACTIONS && action_confirm) action_confirm = 0;
             else if (page == BLE && ble_forget == 1) ble_forget = 0;
-            else if (page == OVERVIEW) {
-                preset_refresh(); project_result = 0; page = PRESET_BROWSER;
-            } else page = OVERVIEW;
+            else if (page != OVERVIEW) page = OVERVIEW; /* On OVERVIEW, boomy_home_back handles HOME. */
         } else if (pressed & BUTTON(SEQ)) {
             page = STEPS; seq_page = 0; step_follow = 1; cache->shown_page = ~0U;
         } else if (pressed & BUTTON(FX)) {
@@ -2717,7 +2715,7 @@ void groove_screen_control(void)
     if (!transport.playing && transport_seen && step_follow && !writing)
         cursor = transport.play_step;
     transport_seen = transport.playing;
-    if (!boomy_on && boomy_home_hold(&controls, now)) {
+    if (!boomy_on && boomy_home_back(&controls, now)) {
         boomy_switch(1, now);
         input_changed = 1;
     }

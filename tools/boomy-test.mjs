@@ -144,16 +144,44 @@ check('SAVE keeps the song through a restart', () => {
 	assert.equal(cats(sim).type, SAMPLER);
 });
 
-check('HOME opens the full synth, and holding HOME comes back', () => {
+check('HOME opens the full synth, and HOME there comes back', () => {
 	sim.tap('HOME');
 	sim.advance(200);
 	sim.screenshot(join(shots, '9-full-synth.png'));
 	assert.equal(knobs(sim)[0].split('=')[0], 'LEVEL');
 	sim.play(WHITE_KEYS[0]); // The stock keyboard still plays.
-	sim.hold('HOME', 1200);
+	sim.tap('HOME');
 	sim.advance(200);
 	assert.equal(knobs(sim)[0].split('=')[0], 'Pitch');
 	assert.ok(cats(sim).steps > 0n, 'the cat song should still be there');
+});
+
+check('HOME, HOME gets back to the cats from a deeper synth page', () => {
+	sim.tap('HOME');
+	sim.advance(200);
+	sim.tap('FX');
+	sim.advance(200);
+	assert.notEqual(knobs(sim)[0].split('=')[0], 'Pitch');
+	sim.tap('HOME'); // Back to the synth's home page, as in the stock firmware.
+	sim.advance(200);
+	assert.equal(knobs(sim)[0].split('=')[0], 'LEVEL');
+	sim.tap('HOME');
+	sim.advance(200);
+	assert.equal(knobs(sim)[0].split('=')[0], 'Pitch');
+});
+
+check('holding HOME on the synth home page opens presets and stays in the synth', () => {
+	sim.tap('HOME');
+	sim.advance(200);
+	sim.hold('HOME', 1200);
+	sim.advance(200);
+	sim.screenshot(join(shots, '9-presets.png'));
+	assert.notEqual(knobs(sim)[0].split('=')[0], 'Pitch');
+	sim.tap('HOME'); // Presets → synth home.
+	sim.advance(200);
+	sim.tap('HOME'); // Synth home → cats.
+	sim.advance(200);
+	assert.equal(knobs(sim)[0].split('=')[0], 'Pitch');
 });
 
 check('a non-cat project is swapped for the saved cat song on the way back', () => {
@@ -161,7 +189,7 @@ check('a non-cat project is swapped for the saved cat song on the way back', () 
 	sim.x.sim_preset(0); // A stock factory preset.
 	sim.advance(300);
 	assert.notEqual(cats(sim).type, SAMPLER);
-	sim.hold('HOME', 1200);
+	sim.tap('HOME');
 	sim.advance(300);
 	assert.equal(cats(sim).type, SAMPLER);
 	assert.ok(cats(sim).steps > 0n);

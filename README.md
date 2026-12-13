@@ -4,7 +4,7 @@ Boom-y turns the FM1 into a cat-sound instrument for people who have never used 
 
 **Install it** from [amyjko.com/boomy/fm1](https://amyjko.com/boomy/fm1/) in Chrome or Edge on a computer. That page can also put the original firmware back.
 
-Boom-y is a fork of [M-VAVE's FM1 Open V14](https://github.com/m-vave/fm1_open). Almost everything the FM1 Open firmware does still works: press HOME for the full synth, and hold HOME there to come back to the cats.
+Boom-y is a fork of [M-VAVE's FM1 Open V14](https://github.com/m-vave/fm1_open). Almost everything the FM1 Open firmware does still works: press HOME for the full synth, and press HOME there to come back to the cats.
 
 **The one thing removed:** M-VAVE's V14 image leaves only 345 bytes of flash free, and Boom-y needs about 6 KB. So the expert DX7 editor is compiled out (`FM1_DEEP_FM_EDITOR` in `app/screen.c`): the one-operator-at-a-time pages, the DX7 patch LFO page and patch renaming. Quick Edit, the DX7 envelope page, every other instrument's editors and every sound stay. On a DX7 track, SCL and a long EDIT open Quick Edit. Building with `-DFM1_DEEP_FM_EDITOR=1` brings the editor back, but then Boom-y no longer fits.
 

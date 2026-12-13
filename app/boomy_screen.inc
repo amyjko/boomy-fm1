@@ -3,7 +3,8 @@
  * shares the panel's drawing, MIDI and key bookkeeping; the stock pages are unchanged.
  * Every key plays one of eight cats from the sample bank on track 8. PLAY, REC and
  * knobs K1-K4 under the screen make and shape a loop. The screen always says what
- * to press next. HOME opens the full synth; holding HOME there comes back here.
+ * to press next. HOME opens the full synth's home page; HOME there comes back
+ * here, so HOME, HOME always returns to the cats from anywhere.
  * It looks like the Boom-y web app: paper, ink, a crayon per cat and outlined boxes
  * (B_* and boomy_cat_color in screen.c). Text is sentence case; button names stay in
  * capitals, as printed on the panel. All text is drawn twice the font's size, to be
@@ -85,21 +86,30 @@ static void boomy_switch(unsigned on, uint32_t now)
     glo_down = glo_used = rec_down = edit_down = edit_long = seq_down = arp_down = arp_long = 0;
     if (!on) {
         selected_note = groove_pad_count(track) ? groove_pad_note(track, 0) : 60;
-        boomy_say("Full synth. Hold HOME for the cats.", now);
+        notice = "FULL SYNTH - HOME: BACK TO CATS"; notice_until = now + 6000U;
     }
     cache->shown_page = ~0U;
 }
-/* On the stock pages, a long HOME press with nothing else touched opens Boom-y. */
-static unsigned boomy_home_hold(const struct fm1_controls *c, uint32_t now)
+/* On the full synth's home page, a HOME tap with nothing else touched comes
+ * back to Boom-y. Holding HOME there for a second opens the preset browser,
+ * which a tap opened in the stock firmware. Elsewhere HOME works as stock. */
+static unsigned boomy_home_back(const struct fm1_controls *c, uint32_t now)
 {
     uint32_t pressed = c->buttons & ~previous_buttons;
-    if (pressed & BUTTON(HOME)) { boomy_home_since = now; boomy_home_used = 0; }
-    if (!(c->buttons & BUTTON(HOME))) { boomy_home_used = 1; return 0; }
-    if ((c->buttons & ~BUTTON(HOME)) || (c->keys & ~previous_keys) || encoder_active(c->encoders))
+    if (pressed & BUTTON(HOME)) {
+        boomy_home_since = now;
+        boomy_home_used = page != OVERVIEW || (c->buttons & ~BUTTON(HOME));
+    }
+    if (boomy_home_used) return 0;
+    if (!(c->buttons & BUTTON(HOME))) { boomy_home_used = 1; return 1; }
+    if ((c->buttons & ~BUTTON(HOME)) || (c->keys & ~previous_keys) || encoder_active(c->encoders) ||
+        page != OVERVIEW)
         boomy_home_used = 1;
-    if (boomy_home_used || now - boomy_home_since < 1000U) return 0;
-    boomy_home_used = 1;
-    return 1;
+    else if (now - boomy_home_since >= 1000U) {
+        boomy_home_used = 1;
+        preset_refresh(); project_result = 0; page = PRESET_BROWSER;
+    }
+    return 0;
 }
 static void boomy_frame(void)
 {
@@ -187,7 +197,7 @@ static const char *const boomy_help_text[BOOMY_HELP_PAGES] = {
     "Make a loop|Press REC, then|wait for 4 clicks.|Play cats. Press|REC again to stop.",
     "Oops?|Hold REC:|undo the last take.|Hold PLAY:|erase the loop.",
     "Knobs|Pitch: high/low|Speed: fast/slow|Bars: loop size|Vol: loud/soft",
-    "Save and more|SAVE: keep song.|HOME: full synth.|Hold HOME there|to come back."};
+    "Save and more|SAVE: keep song.|HOME: full synth.|HOME again:|back to cats."};
 static void boomy_middle(void)
 {
     if (paint_rendering && (paint_top >= 193 || paint_top + PAINT_ROWS <= 78)) return;
